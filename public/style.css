@@ -58,6 +58,8 @@ section.b{padding:clamp(54px,8vw,110px) var(--pad)}section.b>.hd{display:flex;fl
 .tile{display:grid;place-items:center;background:var(--deep);color:var(--brass);font:700 54px/1 var(--show)}.v:nth-child(3n) .tile{background:#6d1820}.v:nth-child(3n+1) .tile{background:#2f6473;color:#fff}
 .vthumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:18px 0}.pin{background:var(--red);border:3px solid #fff;border-radius:50%;box-shadow:0 1px 5px #0007}.pin.on{background:var(--brass)}
 
+.v h3 button{all:unset;cursor:pointer}.v h3 button:focus-visible{outline:3px solid var(--brass);outline-offset:3px}.lk{display:flex;flex-wrap:wrap;gap:2px 18px;margin-top:4px}.lk a{display:inline-flex;align-items:center;gap:6px;min-height:40px;font-size:15px;font-weight:600;overflow-wrap:anywhere}.lk a:hover{color:var(--red)}.lk svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.wk{display:inline-block;background:var(--ink);color:#fff;font-size:14px;border-radius:3px;padding:1px 9px}
+
 /* forms */
 label{display:block;font-weight:600}label small,.hint{font-weight:400;color:var(--soft);font-size:15px}
 input,select,textarea{width:100%;min-height:50px;margin-top:6px;padding:10px 13px;border:1px solid #8ea3aa;border-radius:4px;background:#fff;color:var(--ink);font:400 17px/1.4 "Be Vietnam Pro",sans-serif}input[type=checkbox]{width:24px;min-height:24px;height:24px;margin:0;accent-color:var(--red);flex:none}.ck{display:flex;gap:12px;align-items:center;min-height:44px}

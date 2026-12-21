@@ -80,11 +80,18 @@ async function raw(req, max) { const b = []; let n = 0; for await (const c of re
 async function body(req) { if (!/^application\/json/.test(req.headers['content-type'] || '')) throw new Bad('json-only', 415); try { return JSON.parse(await raw(req, 20000)) || {}; } catch (e) { throw e instanceof Bad ? e : new Bad('bad-json'); } }
 const cookie = req => /(?:^|; )sps=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
 const isAdmin = req => { const s = sessions.get(cookie(req)); return !!s && s > Date.now(); };
-const left = e => Math.max(0, e.places - store.signups.filter(s => s.event === e.id && s.status !== 'cancelled').length);
+// a weekly event offers its next four dates; any other event has one
+const datesOf = e => {
+  if (!e.weekly) return e.date >= vnDay() ? [e.date] : [];
+  const d = new Date(e.date + 'T00:00Z'); while (d.toISOString().slice(0, 10) < vnDay()) d.setUTCDate(d.getUTCDate() + 7);
+  return [0, 7, 14, 21].map(n => new Date(+d + n * 864e5).toISOString().slice(0, 10));
+};
+const left = (e, date) => Math.max(0, e.places - store.signups.filter(s => s.event === e.id && (s.date || e.date) === date && s.status !== 'cancelled').length);
+const pubEvent = e => { const dates = datesOf(e).map(date => ({ date, left: left(e, date) })), next = dates.find(d => d.left) || dates[0]; return next && { ...e, ...next, dates }; };
 const pubPhoto = ({ id, style, venue, caption, model, photographer, last }) => ({ id, src: `/uploads/${id}.jpg`, style, venue, caption, model, photographer, last });
 
 const api = {
-  'GET /api/site': () => ({ price: PRICE, events: store.events.filter(e => e.date >= vnDay()).sort((a, b) => a.date.localeCompare(b.date)).map(e => ({ ...e, left: left(e) })), photos: store.photos.map(pubPhoto).reverse(), swaps: store.swaps }),
+  'GET /api/site': () => ({ price: PRICE, events: store.events.map(pubEvent).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date)), photos: store.photos.map(pubPhoto).reverse(), swaps: store.swaps }),
   'POST /api/requests': async (req, ip) => {
     if (limited('r' + ip, 8, 36e5)) throw new Bad('slow-down', 429);
     const b = await body(req); if (b.website) return { ok: true }; // hidden field only robots fill in
@@ -95,11 +102,11 @@ const api = {
   'POST /api/signups': async (req, ip) => {
     if (limited('s' + ip, 8, 36e5)) throw new Bad('slow-down', 429);
     const b = await body(req); if (b.website) return { ok: true };
-    const e = store.events.find(x => x.id === b.event && x.date >= vnDay()); if (!e) throw new Bad('invalid:event', 404);
-    if (!left(e)) throw new Bad('full', 409);
+    const e = store.events.find(x => x.id === b.event), dates = e ? datesOf(e) : [], date = b.date || dates[0]; if (!dates.includes(date)) throw new Bad('invalid:event', 404);
+    if (!left(e, date)) throw new Bad('full', 409);
     if (!['photographer', 'model', 'friend'].includes(b.role)) throw new Bad('invalid:role');
-    const s = { id: id(), at: new Date().toISOString(), status: 'new', event: e.id, role: b.role, dress: !!b.dress, name: text(b.name, 80, 'name', true), contact: text(b.contact, 120, 'contact', true), price: PRICE.person + (b.dress ? PRICE.dress : 0) };
-    store.signups.push(s); save(); return { ok: true, price: s.price, left: left(e) };
+    const s = { id: id(), at: new Date().toISOString(), status: 'new', event: e.id, date, role: b.role, dress: !!b.dress, name: text(b.name, 80, 'name', true), contact: text(b.contact, 120, 'contact', true), price: PRICE.person + (b.dress ? PRICE.dress : 0) };
+    store.signups.push(s); save(); return { ok: true, price: s.price, date, left: left(e, date) };
   },
   'POST /api/login': async (req, ip) => {
     if (limited('l' + ip, 8, 9e5) || limited('login-all', 60, 9e5)) throw new Bad('slow-down', 429);
@@ -129,9 +136,9 @@ const admin = {
   'POST /api/admin/events': async req => {
     const b = await body(req), t = text(b.title, 90, 'title', true); if (!['pro', 'friends'].includes(b.kind)) throw new Bad('invalid:kind');
     if (!b.venue) throw new Bad('missing:venue'); if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time || '')) throw new Bad('invalid:time');
-    store.events.push({ id: id(), kind: b.kind, venue: venue(b.venue), date: day(b.date, 'date'), time: b.time, places: int(b.places, 1, 200, 'places'), en: t, vi: text(b.titleVi, 90) || t }); save(); return { ok: true };
+    store.events.push({ id: id(), ...(b.weekly ? { weekly: true } : {}), ...(b.addr ? { addr: text(b.addr, 160) } : {}), kind: b.kind, venue: venue(b.venue), date: day(b.date, 'date'), time: b.time, places: int(b.places, 1, 200, 'places'), en: t, vi: text(b.titleVi, 90) || t }); save(); return { ok: true };
   },
-  'POST /api/admin/events/delete': async req => { const b = await body(req); if (store.signups.some(s => s.event === b.id && s.status !== 'cancelled')) throw new Bad('has-signups', 409); store.events = store.events.filter(e => e.id !== b.id); save(); return { ok: true }; },
+  'POST /api/admin/events/delete': async req => { const b = await body(req); if (store.signups.some(s => s.event === b.id && s.status !== 'cancelled' && (s.date || vnDay()) >= vnDay())) throw new Bad('has-signups', 409); store.events = store.events.filter(e => e.id !== b.id); save(); return { ok: true }; },
   // Raw JPEG body, details in the query. The phone shrinks the picture first, which also drops its GPS data.
   'POST /api/admin/photos': async (req, ip, q) => {
     const buf = await jpeg(req);

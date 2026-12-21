@@ -31,6 +31,13 @@ try {
   is('admin changes the price', (await (await fetch(B + '/api/admin', { headers: H })).json()).requests[0].price === 2000000);
   is('event with sign-ups is kept', (await post('/api/admin/events/delete', { id: ev.id }, H)).status === 409);
   is('non-JPEG refused', (await fetch(B + '/api/admin/photos?style=aodai', { method: 'POST', headers: H, body: '<html>'.repeat(40) })).status === 415);
+  // weekly event
+  const first = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10), add = (o = {}) => post('/api/admin/events', { title: 'Weekly', kind: 'pro', venue: 'nham', addr: '14 Đường số 40', date: first, time: '08:30', places: 1, weekly: true, ...o }, H);
+  await add(); const wk = async () => (await (await fetch(B + '/api/site')).json()).events.find(e => e.weekly), w1 = await wk();
+  is('weekly event: four dates, 7 days apart', w1.dates.length === 4 && w1.dates.every((d, i) => Date.parse(d.date) - Date.parse(first) === i * 7 * 864e5) && w1.addr === '14 Đường số 40');
+  const join = date => post('/api/signups', { event: w1.id, date, role: 'model', name: 'W', contact: '1' });
+  is('join one week', (await join(first)).status === 200); is('that week is full', (await join(first)).status === 409);
+  const w2 = await wk(); is('the next week is offered', w2.date === w1.dates[1].date && w2.left === 1); is('a wrong day is refused', (await join('2099-01-01')).status === 404);
   const jpg = fs.readFileSync(path.join(import.meta.dirname, 'public/photos/s/A19.jpg'));
   const up = await (await fetch(B + '/api/admin/photos?style=aodai&venue=nham&last=1&caption=Hi', { method: 'POST', headers: H, body: jpg })).json();
   is('uploaded photo is served', (await (await fetch(B + up.photo.src)).arrayBuffer()).byteLength === jpg.length);
