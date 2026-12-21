@@ -14,10 +14,11 @@ h2{font-size:clamp(32px,5vw,58px)}h3{font-size:24px}p{margin:0;max-width:62ch}
 #top{position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:6px 26px;padding:10px var(--pad);background:var(--deep);color:#fff}
 #top .logo{display:flex;align-items:center;gap:8px;font:700 19px/1.1 "Be Vietnam Pro",sans-serif;text-transform:uppercase;text-decoration:none;margin-right:auto;padding:8px 0;white-space:nowrap}
 #top nav{display:flex;gap:24px}#top nav a{text-decoration:none;padding:10px 0;border-bottom:2px solid transparent}#top nav a:hover,#top nav a[aria-current]{border-color:var(--brass)}
-#top .lang{display:flex;border:1px solid #ffffff66;border-radius:4px;overflow:hidden}#top .lang button{border:0;background:none;color:#fff;font:600 15px "Be Vietnam Pro",sans-serif;min-width:44px;min-height:40px;cursor:pointer}#top .lang [aria-pressed=true]{background:#fff;color:var(--deep)}
+#top .lang{position:relative}.lang button{display:flex;align-items:center;gap:10px;border:0;background:none;color:inherit;font:600 15px/1 "Be Vietnam Pro",system-ui,sans-serif;white-space:nowrap;cursor:pointer}.lang .lb{min-height:42px;padding:0 10px 0 12px;border:1px solid #ffffff66;border-radius:4px}.lang .lb:hover{background:#ffffff26}.flag{width:27px;height:18px;flex:none;border-radius:2px;box-shadow:0 0 0 1px #0003}.chev{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.500;stroke-linecap:round;stroke-linejoin:round}.lb[aria-expanded=true] .chev{transform:rotate(180deg)}
+#lm{position:absolute;right:0;top:calc(100% + 6px);z-index:5;min-width:190px;padding:6px;background:#fff;color:var(--ink);border-radius:6px;box-shadow:0 10px 30px #0006}#lm button{width:100%;min-height:46px;padding:0 12px;border-radius:4px;text-align:left}#lm button:hover,#lm button:focus-visible{background:var(--smoke)}#lm [aria-checked=true]{background:var(--deep);color:#fff}#lm button:focus-visible{outline-offset:-3px}
 
 #top .tools{display:flex;gap:10px}.tools button,.tools a{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;min-width:42px;padding:0 14px;border:1px solid #ffffff66;border-radius:4px;background:none;color:#fff;font:600 15px/1 "Be Vietnam Pro",sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer}.tools .acl{order:-1}.tools button{background:var(--red);border-color:var(--red)}.tools button:hover{background:#97151f}.tools a:hover{background:#ffffff26}.tools svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-@media(max-width:1180px){.tools span{display:none}.tools button,.tools a{padding:0 10px}}
+#top nav a{white-space:nowrap}@media(max-width:1600px){.lb span{display:none}}@media(max-width:1400px){#top{column-gap:18px}#top nav{gap:18px}.tools span{display:none}.tools button,.tools a{padding:0 10px}}
 
 /* hero */
 .eye{display:block;height:auto;overflow:visible}.logo .eye{width:76px;flex:none;margin:-4px 0}
@@ -93,6 +94,7 @@ dialog{border:0;padding:0;max-width:min(760px,calc(100vw - 24px));width:100%;max
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:4px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:3000}#toast.on{opacity:1}
 #foot{background:var(--ink);color:#d5e1e5;padding:46px var(--pad) 60px;display:flex;flex-wrap:wrap;gap:16px 40px;align-items:center}#foot b{font:700 26px var(--show);color:#fff;margin-right:auto}#foot button{background:none;border:0;color:inherit;font:inherit;text-decoration:underline;padding:10px 0;cursor:pointer}
 
+@media(min-width:861px) and (max-width:1120px){#top{column-gap:12px;font-size:15px}#top nav{gap:13px}#top nav .lg,#top .logo span{display:none}#top nav a:first-letter{text-transform:uppercase}}
 @media(max-width:860px){
 #top{flex-wrap:wrap;padding-bottom:0;column-gap:10px}#top .logo{font-size:19px;white-space:normal;padding:2px 0}#top a.logo{font-size:13px;gap:5px}.logo .eye{width:48px}.logo span{max-width:92px}
 .hero{min-height:min(92svh,860px)}.hero:after{background:linear-gradient(to top,#0b0703f2 25%,#0b0703a6 58%,transparent 85%)}.hero .big{width:min(74vw,420px);margin:112px 0 16px 0}.hero.v3:after{background:linear-gradient(to top,#050a11f2 25%,#050a11a6 60%,transparent 90%)}.hero h1{font-size:min(11.500vw,64px)}.hero.v2 h1{font-size:min(11.500vw,64px)}.hero.v2 .in{padding-top:250px}#top .tools{gap:8px}#top nav{order:3;width:100%;overflow-x:auto;gap:18px;font-size:15px;scrollbar-width:none}#top nav a{white-space:nowrap}
@@ -106,7 +108,7 @@ dialog{border:0;padding:0;max-width:min(760px,calc(100vw - 24px));width:100%;max
 @media(max-width:600px){
 :root{--pad:16px}body{font-size:15px;line-height:1.5}button,a,label,input,select{touch-action:manipulation}
 h2{font-size:27px}h3{font-size:19px}.btn{min-height:44px;padding:8px 16px;font-size:15px}
-#top{padding:calc(6px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));gap:0 8px}#top a.logo{font-size:12px;padding:0}.logo .eye{width:46px}.logo span{max-width:none;width:min-content}#top .tools{gap:6px}.tools button,.tools a{min-height:40px;min-width:40px}#top .lang button{min-width:40px;min-height:38px}#top nav{gap:0;justify-content:space-between;font-size:14px}#top nav a{padding:9px 0 7px}
+#top{padding:calc(6px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));gap:0 8px}#top a.logo{font-size:12px;padding:0}.logo .eye{width:46px}.logo span{max-width:none;width:min-content}#top .tools{gap:6px}.tools button,.tools a{min-height:40px;min-width:40px}.lang .lb{min-height:40px;padding:0 6px 0 8px;gap:5px}#top nav{gap:0;justify-content:space-between;font-size:14px}#top nav a{padding:9px 0 7px}
 .hero{min-height:0}.hero img{object-position:62% 30%}.hero .in{padding:0 16px 20px;width:100%}.hero .big{width:min(56vw,260px);margin:84px 0 8px -4px}.hero.v2 .in{padding-top:190px}.hero h1,.hero.v2 h1{font-size:min(10.500vw,50px)}.hero h1:after{height:3px;margin-top:12px}.hero p{font-size:15px;line-height:1.45;margin:12px 0 14px}.hero .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.hero .acts.a2{margin-top:8px}.hero .acts .btn{gap:7px;padding:8px;font-size:14px;line-height:1.15}.hero .acts .btn svg{width:18px;height:18px}
 section.b{padding:28px 16px}section.b>.hd{gap:2px 16px;margin-bottom:14px}.hd p{font-size:14px}
 .last .hd{position:relative;padding-right:52px}.last .arrows{position:absolute;right:0;top:-4px}.arrows button{width:42px;height:42px}
@@ -123,6 +125,6 @@ label{font-size:14px}label small,.hint{font-size:12.500px}input,select,textarea{
 #foot{padding:20px 16px calc(24px + env(safe-area-inset-bottom));gap:4px 20px;font-size:14px}#foot b{font-size:19px;width:100%}#foot a,#foot button{padding:10px 0}
 dialog .bd{padding:18px}#toast,.pvb{bottom:calc(16px + env(safe-area-inset-bottom))}.pvb{font-size:14px;gap:12px;padding:8px 10px 8px 14px}
 }
-@media(max-width:350px){#top .lang button{min-width:34px}#top{gap:0 6px}#top nav{font-size:13px}.logo .eye{width:40px}}
+@media(max-width:350px){#top{gap:0 6px}#top nav{font-size:13px}.logo .eye{width:40px}}
 @media(max-width:600px){.plist{padding:12px 14px;margin-bottom:14px}.plist h3{margin-bottom:4px}.plist dl>div{padding:6px 8px;margin:0 -8px;font-size:14px;gap:12px}.rule{padding:10px 14px;margin-bottom:16px;font-size:13.500px}.terms{gap:7px;font-size:14px;margin:8px 0}.tbox{padding:12px 14px}}
 @media(max-width:600px){.ptab{font-size:14px;margin-bottom:8px}.ptab th,.ptab td{padding:6px 4px}.plist .pr{font-size:13.500px;margin-top:8px}.bkb{gap:14px}#top nav{gap:0 10px}#top nav .lg{display:none}#top nav a:first-letter{text-transform:uppercase}}
