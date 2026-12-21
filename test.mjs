@@ -158,6 +158,11 @@ try {
     await post('/api/admin/ask', { kind: 'request', id: r.id, price: 9000000 }, H); is('price sent', (await bk()).ask === 9000000 && (await mine()).status === 'quoted'); is('only the price shown can be accepted', (await say(1)).status === 409); await say(9000000);
     is('accepted: confirmed, to pay, in the sales', (await bk()).price === 9000000 && (await bk()).status === 'confirmed' && (await adm()).sales.find(x => x.request === r.id).keep === 9000000 && (await adm()).sales.find(x => x.request === r.id).cost === 0); is('special page', (await fetch(B + '/special')).status === 200);
     const f = path.join(dir, 'store.json'), s = JSON.parse(fs.readFileSync(f)); s.requests = s.requests.filter(x => x.id !== r.id); fs.writeFileSync(f, JSON.stringify(s)); await new Promise(r => setTimeout(r, 30)); }
+  // extra hours are shared half and half with the people who are paid
+  { const mk = async o => J(await post('/api/requests', { ...R, name: 'Extra', ...o })), adm = async () => (await J(await get('/api/admin', H))).sales, a = await mk({ people: 4, extra: 2 }), m = await mk({ kind: 'model', people: 1, photographers: 4, nModels: 2, extra: 1 }), row = async r => (await adm()).find(x => x.request === r.id), ra = await row(a), rm = await row(m);
+    is('friends: 800,000 extra, half to the photographer', ra.share === 400000 && ra.cost === 700000 && ra.keep === a.price - 700000); is('models share half of the extra hour', rm.share === 200000 && rm.cost === 1200000);
+    const x = await asModel('Extra model', 'extra@x.vn', 1), xid = (await J(await get('/api/me', x))).me.id, q = await mk({ kind: 'model', people: 1, photographers: 4, extra: 1, models: [xid] }); is('the invitation shows 700,000 for 4 hours', (({ fee, hours }) => fee === 700000 && hours === 4)((await J(await get('/api/me', x))).invites[0]));
+    await post('/api/me/delete', {}, x); const f = path.join(dir, 'store.json'), s = JSON.parse(fs.readFileSync(f)); s.requests = s.requests.filter(r => ![a.id, m.id, q.id].includes(r.id)); fs.writeFileSync(f, JSON.stringify(s)); await new Promise(r => setTimeout(r, 30)); }
   // a second copy on the same data, as during a deploy
   const two = spawn(process.execPath, ['server.mjs'], { cwd: import.meta.dirname, env: { ...process.env, MAIL_TEST: '4467', PORT: 4498, HOST: '127.0.0.1', DATA_DIR: dir, ADMIN_PASSWORD: 'test-only' } });
   try {

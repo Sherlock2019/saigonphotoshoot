@@ -8,6 +8,7 @@ export const PRICE = {
   hours: 3, // every shoot lasts this long; included in the price
   extraHour: 100000, // each further hour, per participant (people on a friends' shoot, photographers on a model shoot)
   extraMax: 5,
+  extraShare: .5, // of the extra-hour money: to the paid photographers (friends' shoot) or models (model shoot); the rest is the organiser's
   tiers: [[9, 240000], [7, 260000], [5, 280000], [4, 300000], [3, 400000]], // pro shoot with one model: from N photographers, each pays
   proFull: 4, // a public pro event has enough people from this many photographers
   proMin: 3,
@@ -32,6 +33,8 @@ export function quote({ kind, people, photographers, models, dresses, extra = 0 
   const used = lines.filter(l => l[1] > 0);
   return { lines: used, total: used.reduce((a, [, n, u]) => a + n * u, 0) };
 }
+// what the paid side gets together for the extra hours of a private request
+export const extraPay = r => r.kind === 'special' ? 0 : Math.max(0, (r.hours || PRICE.hours) - PRICE.hours) * PRICE.extraHour * PRICE.extraShare * (r.kind === 'model' ? r.photographers : r.people);
 // a place at a public event; crew = paid models (pro) or paid photographers (friends)
 export const crewRole = kind => kind === 'friends' ? 'photographer' : 'model';
 export const crewFee = kind => kind === 'friends' ? PRICE.photographerFee : PRICE.modelFee;

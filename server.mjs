@@ -16,7 +16,7 @@ const HOST = process.env.HOST || '127.0.0.1';
 fs.mkdirSync(UP, { recursive: true });
 
 // Prices in VND. The browser shows them; the server alone decides them.
-import { PRICE, quote, seat, crewRole, crewFee, perPhotographer } from './public/price.mjs';
+import { extraPay, PRICE, quote, seat, crewRole, crewFee, perPhotographer } from './public/price.mjs';
 const VENUES = JSON.parse(fs.readFileSync(path.join(PUB, 'data/venues.json'), 'utf8'));
 const venueIds = new Set(VENUES.venues.map(v => v.id));
 const slotOf = new Map(slots(VENUES.venues).map(s => [s.slot, s]));
@@ -140,12 +140,12 @@ function settle(e, date, start) {
 }
 // Money per event date and per private request. Costs count as soon as someone has a paying place.
 function sales() {
-  const row = (o, payers, crew, kind) => { const fee = crewFee(kind), paid = payers.reduce((a, p) => a + p.price, 0), sure = payers.filter(p => ['confirmed', 'done'].includes(p.status)).reduce((a, p) => a + p.price, 0), got = payers.reduce((a, p) => a + (p.paid?.amount || 0), 0), cost = payers.length ? crew * fee : 0; return { ...o, kind, crew, fee, paid, sure, got, cost, keep: paid - cost }; };
+  const row = (o, payers, crew, kind, share = 0) => { const fee = crewFee(kind), paid = payers.reduce((a, p) => a + p.price, 0), sure = payers.filter(p => ['confirmed', 'done'].includes(p.status)).reduce((a, p) => a + p.price, 0), got = payers.reduce((a, p) => a + (p.paid?.amount || 0), 0), cost = payers.length ? crew * fee + share : 0; return { ...o, kind, crew, fee, share, paid, sure, got, cost, keep: paid - cost }; };
   const ev = store.events.flatMap(e => {
     const live = store.signups.filter(s => s.event === e.id && !['cancelled', 'waiting'].includes(s.status)), dates = [...new Set([...live.map(s => s.date || e.date), ...(e.sample ? [] : datesOf(e).slice(0, 1))])], role = crewRole(e.kind);
     return dates.map(date => { const on = live.filter(s => (s.date || e.date) === date), pay = on.filter(s => s.role !== role); return row({ event: e.id, date, en: e.en, vi: e.vi, payers: heads(pay), photographers: heads(pay.filter(s => s.role === 'photographer')), crewJoined: on.length - pay.length }, pay, e.crew || 1, e.kind); });
   });
-  const rq = store.requests.filter(r => r.status !== 'cancelled' && (r.kind !== 'special' || r.price)).map(r => { if (r.kind === 'special') return row({ request: r.id, date: r.date, name: r.name, payers: r.people, photographers: 0 }, [r], 0, 'special'); const m = r.kind === 'model'; return row({ request: r.id, date: r.date, name: r.name, payers: r.people, photographers: r.photographers }, [r], m ? r.nModels || r.models?.length || 1 : r.photographers, m ? 'pro' : 'friends'); });
+  const rq = store.requests.filter(r => r.status !== 'cancelled' && (r.kind !== 'special' || r.price)).map(r => { if (r.kind === 'special') return row({ request: r.id, date: r.date, name: r.name, payers: r.people, photographers: 0 }, [r], 0, 'special'); const m = r.kind === 'model'; return row({ request: r.id, date: r.date, name: r.name, payers: r.people, photographers: r.photographers }, [r], m ? r.nModels || r.models?.length || 1 : r.photographers, m ? 'pro' : 'friends', extraPay(r)); });
   return [...ev, ...rq].sort((a, b) => a.date.localeCompare(b.date));
 }
 const pubEvent = e => { const dates = datesOf(e).map(date => ({ date, left: left(e, date), phase: phase(e, date), ph: heads(shooters(e, date)), room: roomy(e, date) })), next = dates.find(d => d.left && d.phase !== 'closed') || dates[0]; const { told, ...pub } = e; return next && { ...pub, ...next, dates }; };
@@ -241,7 +241,7 @@ const api = {
   'GET /api/me': req => {
     const m = needMember(req), who = i => store.members.find(x => x.id === i);
     return { me: meView(m), news: m.news || null,
-      invites: store.requests.filter(r => r.date >= vnDay() && r.status !== 'cancelled' && r.models?.some(c => c.id === m.id)).map(r => ({ id: r.id, by: who(r.member)?.name || r.name, insta: who(r.member)?.insta || '', date: r.date, venue: r.venue, other: r.other, theme: r.theme, fee: PRICE.modelFee, photographers: r.photographers, answer: r.models.find(c => c.id === m.id).answer })),
+      invites: store.requests.filter(r => r.date >= vnDay() && r.status !== 'cancelled' && r.models?.some(c => c.id === m.id)).map(r => ({ id: r.id, by: who(r.member)?.name || r.name, insta: who(r.member)?.insta || '', date: r.date, venue: r.venue, other: r.other, theme: r.theme, fee: PRICE.modelFee + Math.floor(extraPay(r) / Math.max(1, r.nModels || r.models.length)), hours: r.hours || PRICE.hours, photographers: r.photographers, answer: r.models.find(c => c.id === m.id).answer })),
       requests: store.requests.filter(r => r.member === m.id).slice(-20).reverse().map(r => ({ id: r.id, date: r.date, venue: r.venue, other: r.other, status: r.status, price: r.price, key: r.key, ask: !!r.ask && !r.ask.answer, models: chosen(r) })),
       joined: store.signups.filter(s => s.member === m.id && s.status !== 'cancelled' && (s.date || '') >= vnDay()).map(s => ({ event: s.event, date: s.date, ...(s.price ? { key: s.key, ask: !!s.ask && !s.ask.answer } : {}) })) };
   },
