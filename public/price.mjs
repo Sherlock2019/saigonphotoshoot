@@ -3,16 +3,20 @@ export const PRICE = {
   person: 300000, // friends' shoot, per person, one photographer included
   extraPhotographer: 300000, // friends' shoot, each photographer after the first
   dress: 100000,
-  pro: 300000, // pro shoot with one model, per photographer
-  proSmall: 400000, // the same with only the minimum number of photographers
-  proFull: 4, // from this many photographers the normal price applies
+  tiers: [[9, 240000], [7, 260000], [5, 280000], [4, 300000], [3, 400000]], // pro shoot with one model: from N photographers, each pays
+  proFull: 4, // a public pro event has enough people from this many photographers
   proMin: 3,
+  perModel: 6, // photographers per model; one more only when every photographer and model agrees
+  late: 50000, // added when someone joins an event after the payment day
   extraModel: 200000, // each model after the first, per photographer
   modelFee: 500000, // paid to each model on a pro shoot
   photographerFee: 300000, // paid to each photographer on a friends' shoot
 };
-// what one photographer pays on a pro shoot
-export const perPhotographer = (photographers, models) => (photographers < PRICE.proFull ? PRICE.proSmall : PRICE.pro) + PRICE.extraModel * (Math.max(1, models) - 1);
+// what one photographer pays on a pro shoot. One or two share what three would pay.
+export function perPhotographer(photographers, models) {
+  const n = Math.max(1, photographers), k = Math.max(n, PRICE.proMin), each = PRICE.tiers.find(t => k >= t[0])[1] + PRICE.extraModel * (Math.max(1, models) - 1);
+  return Math.ceil(each * k / n / 1000) * 1000;
+}
 // a private request: lines = [what, how many, unit price]
 export function quote({ kind, people, photographers, models, dresses }) {
   const lines = kind === 'model' ? [['pro', photographers, perPhotographer(photographers, models)]] : [['people', people, PRICE.person], ['extra', photographers - 1, PRICE.extraPhotographer]];
@@ -23,4 +27,5 @@ export function quote({ kind, people, photographers, models, dresses }) {
 // a place at a public event; crew = paid models (pro) or paid photographers (friends)
 export const crewRole = kind => kind === 'friends' ? 'photographer' : 'model';
 export const crewFee = kind => kind === 'friends' ? PRICE.photographerFee : PRICE.modelFee;
-export const seat = (e, role, dress) => role === crewRole(e.kind) ? 0 : (e.kind === 'friends' ? PRICE.person : PRICE.pro + PRICE.extraModel * ((e.crew || 1) - 1)) + (dress ? PRICE.dress : 0);
+// photographers = how many will be there, this person included; below 4 the normal price applies until everyone is asked
+export const seat = (e, role, dress, photographers = 0) => role === crewRole(e.kind) ? 0 : (e.kind === 'friends' ? PRICE.person : perPhotographer(Math.max(PRICE.proFull, role === 'photographer' ? photographers : 0), e.crew || 1)) + (dress ? PRICE.dress : 0);

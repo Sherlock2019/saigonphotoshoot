@@ -10,9 +10,9 @@ SSH="$HOME/mamaboon.sh"
 if [ "${1:-}" != rollback ]; then
   node test.mjs
   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-  cp -r server.mjs public "$T/"
+  cp -r server.mjs mail.mjs public "$T/"
   [ "${WITH_NHAM:-}" = 1 ] || rm -rf "$T/public/photos/nham"
-  tar -C "$T" -czf - server.mjs public | $SSH 'cat > /tmp/sps-new.tgz'
+  tar -C "$T" -czf - server.mjs mail.mjs public | $SSH 'cat > /tmp/sps-new.tgz'
 fi
 
 $SSH "sudo bash -s -- '$H' '${1:-deploy}'" <<'REMOTE'
