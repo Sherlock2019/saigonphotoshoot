@@ -28,7 +28,7 @@ The assistant column describes typical behaviour, not a measured test.
 - **Terms for models** (`/terms`): photos only, no nudity, no other service. Accepted at registration, with the date kept. A lawyer should review them.
 - **Model photoshoot** (`/model-shoot`): anyone chooses models from their photos and sends a request, without an account. Each model gets an invitation and answers yes or no; the organiser sees the answer, and so does the person who asked if they were signed in. Models' names, photos and Instagram are public, never their phone or email.
 - **My last shoot**: a self-scrolling carousel that credits the place, photographer and models. Demo entries have blurred names; each real shoot takes the place of one.
-- **Organiser's page** (`/admin`): requests, sign-ups, events, photo upload from a phone, replacing any picture on the website, choosing the photos inside the eye, and choosing the home design (V1 with the big gold eye, V2 without, V3 with a woman's black eye, a light-blue shutter and a background that changes with each shutter cycle).
+- **Organiser's page** (`/admin`): requests, sign-ups, events, photo upload from a phone, replacing any picture on the website, choosing the photos inside the eye, and choosing the home design (V1 with the big gold eye and a background that changes with each shutter cycle, V2 without, V3 with a woman's black eye, a light-blue shutter and a background that changes with each shutter cycle).
 
 It is not a payment system: nobody pays online yet. The events, shoots and profiles marked "Sample" are illustrations.
 

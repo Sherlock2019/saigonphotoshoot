@@ -33,8 +33,8 @@ ${COL.map(([x, y], i) => { const g = (i * 60 + 232) * D2R, u = Math.cos(g), v = 
 <path d="M-250-138A286 286 0 0 1 250-138A330 330 0 0 0-250-138Z" fill="#fff" fill-opacity=".16"/></g></svg>`;
 
 export const eye = (id, ui) => ui === 'v3' ? colour(id) : `<svg class="eye" viewBox="0 0 1410 690" aria-hidden="true"><defs>
-<linearGradient id="${id}s" x2="1"><stop stop-color="#8d97a5"/><stop offset=".3" stop-color="#fff"/><stop offset=".55" stop-color="#e3e8ef"/><stop offset=".8" stop-color="#a9b3c1"/><stop offset="1" stop-color="#d9a55c"/></linearGradient>
-<linearGradient id="${id}k" x2="1"><stop stop-color="#5b6675"/><stop offset=".25" stop-color="#1d242f"/><stop offset=".75" stop-color="#0d1118"/><stop offset="1" stop-color="#4f5866"/></linearGradient>
+<linearGradient id="${id}s" x2="1"><stop stop-color="#c27a1f"/><stop offset=".28" stop-color="#ffe9a8"/><stop offset=".5" stop-color="#e2a03a"/><stop offset=".72" stop-color="#fff0bd"/><stop offset="1" stop-color="#d98a24"/></linearGradient>
+<linearGradient id="${id}k" x2="1"><stop stop-color="#7a4a12"/><stop offset=".25" stop-color="#3a2208"/><stop offset=".75" stop-color="#1a0f04"/><stop offset="1" stop-color="#7a4a12"/></linearGradient>
 <linearGradient id="${id}g" x2="1"><stop stop-color="#c27a1f"/><stop offset=".35" stop-color="#ffe9a8"/><stop offset=".55" stop-color="#d98a24"/><stop offset=".78" stop-color="#fff3c4"/><stop offset="1" stop-color="#e79a35"/></linearGradient>
 ${[0, 1, 2, 3, 4, 5].map(i => { const a = (i * 60 + 232) * D2R, x = Math.cos(a), y = -Math.sin(a); return `<linearGradient id="${id}b${i}" gradientUnits="userSpaceOnUse" x1="${(x * 90).toFixed()}" y1="${(y * 90).toFixed()}" x2="${(x * R).toFixed()}" y2="${(y * R).toFixed()}"><stop stop-color="${i % 2 ? '#e2a83f' : '#f3c86c'}"/><stop offset=".5" stop-color="#c98d2d"/><stop offset="1" stop-color="#6b3f0c"/></linearGradient>`; }).join('')}
 <radialGradient id="${id}l" cx=".3" cy=".26" r=".75"><stop stop-color="#fff" stop-opacity=".6"/><stop offset=".12" stop-color="#d8a6ff" stop-opacity=".3"/><stop offset=".34" stop-color="#8a5cff" stop-opacity="0"/><stop offset=".8" stop-opacity="0"/><stop offset="1" stop-opacity=".45"/></radialGradient>
@@ -51,8 +51,8 @@ const v3 = () => !!document.querySelector('.eye.w'), full = () => v3() ? WIDE : 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let list = [], at = 0, now = null, open = 0, moving = () => true;
 const load = it => new Promise((ok, no) => { const i = new Image(), src = innerWidth > 860 && devicePixelRatio > 1.2 ? it.src : it.small; i.onload = () => ok({ it, src, w: i.naturalWidth, h: i.naturalHeight }); i.onerror = no; i.src = src; });
-// V3: the big picture behind the page follows the photo in the eye
-const big = () => document.querySelector('.hero.v3 .bg');
+// V1 and V3: the big picture behind the page follows the photo in the eye
+const big = () => document.querySelector('.hero .bg');
 const loadBack = it => new Promise(ok => { if (!big()) return ok(null); const i = new Image(), src = innerWidth > 860 ? it.src : it.mid || it.small; i.onload = () => ok({ it, src, w: i.naturalWidth, h: i.naturalHeight }); i.onerror = () => ok(null); i.src = src; });
 let back = null;
 function fit(layer, b) { // the point to centre lands right of the title on a computer, above it on a phone
