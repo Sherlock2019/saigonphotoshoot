@@ -1,0 +1,87 @@
+# Saigon Photo Shoot
+
+The website that organises photo shoots in Ho Chi Minh City. Repository: `saigonphotoshoot` (local folder `Eventlifephoto`). Its companion, the photo-map app, lives in `StreetEye`.
+
+## WHY
+
+Photographers look for models and places, models look for portfolio pictures, and groups of friends look for someone to photograph them well. Today they piece it together in Facebook groups and chat threads, or ask an AI assistant, which can suggest a plan but cannot take the booking.
+
+| Same request: "Photos in áo dài for 4 friends in Saigon" | General AI assistant | Saigon Photo Shoot |
+|---|---|---|
+| Price | A guess or a range | 1,600,000 ₫ with dresses, from fixed prices |
+| Place | Names that may be closed or wrong | 48 listed places with address, map pin and an "approximate" label where the exact door is unchecked |
+| Photographers | General advice on finding some | The organiser receives the request and finds them |
+| Afterwards | Nothing | A shoot page naming the place, models and photographer |
+
+The assistant column describes typical behaviour, not a measured test.
+
+## WHAT
+
+- **Website** in Vietnamese and English: shoots, events, venues, booking request.
+- **Two kinds of event**: professional shoots (photographers and models) and friends' shoots (we find the photographers).
+- **Price**: 300,000 ₫ per person, plus 100,000 ₫ to rent a dress.
+- **My last shoot**: a carousel that credits the place, photographer and models.
+- **Organiser's page** (`/admin`): requests, sign-ups, events, and photo upload from a phone.
+
+It is not a payment system: nobody pays online yet. The events, shoots and profiles marked "Sample" are illustrations.
+
+## SO WHAT
+
+*Draft, to be validated.*
+
+- Photographers get models, places and portfolio work for one entry price.
+- Models and venues are named and linked, so they promote themselves when they share.
+- Friends get an organised day without having to find anyone.
+
+Business model options are in [docs/PLAN.md](docs/PLAN.md).
+
+## HOW
+
+- `server.mjs`: Node.js, no dependencies. Prices are decided here (`PRICE`).
+- `public/app.js`, `public/style.css`: the pages and all texts in both languages.
+- `public/admin.html`: the organiser's page.
+- `public/data/venues.json`: the venues. `public/data/photos.json`: photo credits.
+- `data/`: requests, sign-ups, uploaded photos and the password. Never committed. Back it up.
+- Settings: `PORT`, `HOST`, `DATA_DIR`, `ADMIN_PASSWORD`.
+- Map: Leaflet with OpenStreetMap tiles. Fonts: Phudu and Be Vietnam Pro, both open licence.
+
+**Limitations**
+
+- New requests appear on the organiser's page; no e-mail or Zalo alert is sent yet.
+- Many cafés have no photo, because none with a free licence was found.
+- Nhâm's photos (@nham.coffee) belong to the café. They are not in this repository nor online until it gives permission.
+- Hours, permissions and venue fees must be confirmed with each venue.
+- OpenStreetMap's free tiles suit light traffic. A busy site needs a paid tile provider.
+
+**Scale-up plan (draft)**: Ho Chi Minh City first, then Hà Nội, Hội An and Đà Lạt with a local organiser in each.
+
+**Online**: https://saigonphotoshoot.15-237-116-247.sslip.io on the Paris server, beside MamaBoon but separate from it.
+
+- `./deploy-paris.sh` tests, installs the new version in the free slot (4401 or 4402), checks it, then switches. The site never goes offline.
+- `./deploy-paris.sh rollback` returns to the previous version.
+- Data: `/var/lib/saigon-photo-shoot`, backed up at each deploy in `/var/backups/saigon-photo-shoot`.
+- Nhâm's photos are left out online until the café agrees. After that: `WITH_NHAM=1 ./deploy-paris.sh`.
+
+## WHAT NOW
+
+Requirements: Node.js 20 or newer.
+
+```bash
+git clone git@github.com:Sherlock2019/saigonphotoshoot.git
+cd saigonphotoshoot
+./start.sh          # http://localhost:4400
+./start.sh stop
+node test.mjs       # tests
+```
+
+First things to try: request a shoot for four friends with dresses, open `/admin` (password in `data/admin-password.txt`), confirm it, then upload a photo.
+
+Investors: *amount and use of funds to be defined.*
+
+## WHAT NEXT
+
+- **Now**: first real events and photos.
+- **Next**: member accounts, online payment (deposit), alerts to the organiser.
+- **Later**: the photo map of Vietnam in StreetEye, sharing the same members and venues.
+
+Build it with us: we need photographers, a Vietnamese-speaking organiser and a mobile developer. *Contact link to be added.*

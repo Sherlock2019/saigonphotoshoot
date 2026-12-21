@@ -1,0 +1,23 @@
+{
+ "id": "/admin",
+ "name": "Saigon Photo Shoot Organiser",
+ "short_name": "SPS Organiser",
+ "start_url": "/admin",
+ "background_color": "#0d3441",
+ "theme_color": "#0d3441",
+ "display": "standalone",
+ "icons": [
+  {
+   "src": "/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any maskable"
+  },
+  {
+   "src": "/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ]
+}

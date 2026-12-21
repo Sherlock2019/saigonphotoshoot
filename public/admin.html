@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex">
+<title>Organiser | Saigon Photo Shoot</title>
+<meta name="theme-color" content="#0d3441"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="SPS Organiser">
+<link rel="manifest" href="/admin.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/style.css">
+<style>
+body{padding-bottom:40px}.wrap{max-width:900px;margin:auto;padding:22px 18px}.tabs{margin-bottom:22px}
+.card{background:var(--paper);padding:18px 20px;margin-bottom:14px}.card p{margin:4px 0;overflow-wrap:anywhere}.card .row{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:12px}.card .row label{flex:1 1 150px;font-size:15px}.card h3 small{font:400 15px "Be Vietnam Pro";color:var(--soft)}
+form.g{display:grid;grid-template-columns:1fr 1fr;gap:16px}form.g .w{grid-column:1/-1}.up{display:grid;place-items:center;text-align:center;min-height:130px;border:2px dashed #8ea3aa;background:#fff;cursor:pointer;padding:16px}.up:focus-within{outline:3px solid var(--brass)}.up input{position:absolute;opacity:0;width:1px;min-height:1px;height:1px}
+.pv{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:14px 0}.pv img{width:100%;height:130px;object-fit:cover}.pv button{width:100%;min-height:44px;border:1px solid #8ea3aa;background:#fff;font:inherit;font-size:15px;cursor:pointer}
+@media(max-width:600px){form.g{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header id="top"><a class="logo" href="/">Saigon Photo Shoot</a><div class="lang"><button data-l="vi">VI</button><button data-l="en">EN</button></div></header>
+<div class="wrap" id="app"></div><div id="toast" role="status"></div>
+<script type="module">
+const $ = (s, r = document) => r.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let G = 'en'; try { G = localStorage.getItem('lang') || (/^vi/i.test(navigator.language) ? 'vi' : 'en'); } catch {}
+const D = { pw: ['Password', 'Mật khẩu'], login: ['Sign in', 'Đăng nhập'], wrong: ['Wrong password.', 'Sai mật khẩu.'], slow: ['Too many tries. Wait 15 minutes.', 'Thử quá nhiều lần. Đợi 15 phút.'], photos: ['Add photos', 'Thêm ảnh'], requests: ['Requests', 'Yêu cầu'], signups: ['Sign-ups', 'Đăng ký'], events: ['Events', 'Sự kiện'], pick: ['Choose photos or take one', 'Chọn ảnh hoặc chụp ảnh'], pickH: ['Several at once. Location data is removed.', 'Chọn nhiều ảnh cùng lúc. Dữ liệu vị trí sẽ bị xóa.'], style: ['Style', 'Phong cách'], aodai: ['Áo dài', 'Áo dài'], cafe: ['Café', 'Cà phê'], city: ['City', 'Thành phố'], portrait: ['Portrait', 'Chân dung'], venue: ['Venue', 'Địa điểm'], none: ['None', 'Không'], cap: ['Title', 'Tiêu đề'], ph: ['Photographer', 'Nhiếp ảnh gia'], mo: ['Models', 'Người mẫu'], last: ['Show in “My last shoot”', 'Hiện trong “Buổi chụp gần đây”'], ok: ['Everyone in the photos agrees to be shown', 'Mọi người trong ảnh đồng ý được đăng'], send: ['Publish photos', 'Đăng ảnh'], sending: ['Sending', 'Đang gửi'], sent: ['Photos published', 'Đã đăng ảnh'], fail: ['Not sent: ', 'Chưa gửi được: '], del: ['Delete', 'Xóa'], sure: ['Delete this for good?', 'Xóa vĩnh viễn?'], online: ['Online now', 'Đang hiển thị'], empty: ['Nothing yet.', 'Chưa có gì.'], price: ['Price (₫)', 'Giá (₫)'], status: ['Status', 'Trạng thái'], save: ['Save', 'Lưu'], saved: ['Saved', 'Đã lưu'], new: ['New', 'Mới'], quoted: ['Price sent', 'Đã báo giá'], confirmed: ['Confirmed', 'Đã xác nhận'], done: ['Done', 'Hoàn thành'], cancelled: ['Cancelled', 'Đã hủy'], people: ['people', 'người'], dresses: ['dresses', 'trang phục'], phs: ['photographers', 'nhiếp ảnh gia'], ten: ['Title in English', 'Tiêu đề tiếng Anh'], tvi: ['Title in Vietnamese', 'Tiêu đề tiếng Việt'], kind: ['Type', 'Loại'], pro: ['Professional', 'Chuyên nghiệp'], friends: ['Friends', 'Hội bạn'], date: ['Date', 'Ngày'], time: ['Time', 'Giờ'], places: ['Places', 'Số chỗ'], add: ['Add event', 'Thêm sự kiện'], has: ['People have joined. Cancel their sign-ups first.', 'Đã có người tham gia. Hãy hủy đăng ký trước.'], out: ['Sign out', 'Đăng xuất'], error: ['That did not work. Check the fields and try again.', 'Chưa được. Kiểm tra thông tin rồi thử lại.'], model: ['Model', 'Người mẫu'], photographer: ['Photographer', 'Nhiếp ảnh gia'], friend: ['Guest', 'Khách'], advise: ['Wants advice', 'Cần tư vấn'] };
+const t = k => D[k]?.[G === 'vi' ? 1 : 0] ?? k, vnd = n => n.toLocaleString('vi-VN') + ' ₫', toast = m => { const e = $('#toast'); e.textContent = m; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 3500); };
+const VD = await (await fetch('/data/venues.json')).json(), vn = i => VD.venues.find(v => v.id === i)?.name || '';
+let S, tab = 'photos', files = [];
+async function call(u, o) { const r = await fetch(u, o === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) }); const j = await r.json().catch(() => ({})); if (!r.ok) { if (r.status === 401 && u !== '/api/login') { S = null; draw(); } throw Object.assign(new Error(j.error), { status: r.status }); } return j; }
+const reload = async () => { S = await call('/api/admin'); draw(); };
+const vsel = (req) => `<select name="venue" ${req ? 'required' : ''}><option value="">${t('none')}</option>${VD.types.map(y => `<optgroup label="${y[G]}">${VD.venues.filter(v => v.type === y.id).map(v => `<option value="${v.id}">${esc(v.name)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+const manage = (r, kind) => `<div class="row" data-kind="${kind}" data-id="${r.id}"><label>${t('status')}<select>${['new', 'quoted', 'confirmed', 'done', 'cancelled'].map(x => `<option value="${x}" ${x === r.status ? 'selected' : ''}>${t(x)}</option>`).join('')}</select></label><label>${t('price')}<input type="number" min="0" step="1000" value="${r.price}"></label><button class="btn" data-save>${t('save')}</button></div>`;
+const when = s => new Date(s).toLocaleString(G === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+const views = {
+  photos: () => `<form class="g card" id="pf"><label class="up w"><span><b>${t('pick')}</b><br><small>${t('pickH')}</small></span><input type="file" id="fi" accept="image/*" multiple></label><div class="pv w" id="pv"></div><label>${t('style')}<select name="style">${['aodai', 'cafe', 'city', 'portrait'].map(x => `<option value="${x}">${t(x)}</option>`).join('')}</select></label><label>${t('venue')}${vsel()}</label><label class="w">${t('cap')}<input name="caption" maxlength="120"></label><label>${t('ph')}<input name="photographer" maxlength="120"></label><label>${t('mo')}<input name="model" maxlength="120"></label><label class="ck w"><input type="checkbox" name="last" checked>${t('last')}</label><label class="ck w"><input type="checkbox" required>${t('ok')}</label><div class="w"><p class="err" role="alert"></p><button class="btn">${t('send')}</button></div></form><h3>${t('online')} (${S.photos.length})</h3><div class="pv">${S.photos.map(p => `<div><img src="${p.src}" alt="${esc(p.caption)}"><button data-delp="${p.id}">${t('del')}</button></div>`).join('') || `<p>${t('empty')}</p>`}</div>`,
+  requests: () => S.requests.map(r => `<div class="card"><h3>${esc(r.name)} <small>${when(r.at)}</small></h3><p><b>${esc(r.contact)}</b></p><p>${r.people} ${t('people')}, ${r.photographers} ${t('phs')}, ${r.dresses} ${t('dresses')}</p><p>${r.date.split('-').reverse().join('/')}, ${esc(vn(r.venue) || r.other || t('advise'))}${r.theme ? ', ' + esc(r.theme) : ''}</p>${r.note ? `<p>${esc(r.note)}</p>` : ''}${manage(r, 'request')}</div>`).join('') || `<p>${t('empty')}</p>`,
+  signups: () => S.signups.map(r => { const e = S.events.find(x => x.id === r.event); return `<div class="card"><h3>${esc(r.name)} <small>${when(r.at)}</small></h3><p><b>${esc(r.contact)}</b></p><p>${t(r.role)}${r.dress ? ', áo dài' : ''}. ${e ? esc(e[G]) + ', ' + e.date.split('-').reverse().join('/') : ''}</p>${manage(r, 'signup')}</div>`; }).join('') || `<p>${t('empty')}</p>`,
+  events: () => `<form class="g card" id="ef"><label>${t('ten')}<input name="title" maxlength="90" required></label><label>${t('tvi')}<input name="titleVi" maxlength="90"></label><label>${t('kind')}<select name="kind"><option value="pro">${t('pro')}</option><option value="friends">${t('friends')}</option></select></label><label>${t('venue')}${vsel(true)}</label><label>${t('date')}<input type="date" name="date" required></label><label>${t('time')}<input type="time" name="time" value="08:30" required></label><label>${t('places')}<input type="number" name="places" min="1" max="200" value="12" required></label><div class="w"><p class="err" role="alert"></p><button class="btn">${t('add')}</button></div></form>${S.events.map(e => `<div class="card"><h3>${esc(e[G])}</h3><p>${e.date.split('-').reverse().join('/')}, ${esc(e.time)}, ${esc(vn(e.venue))}, ${e.places} ${t('places').toLowerCase()}</p><button class="btn ghost" data-dele="${e.id}">${t('del')}</button></div>`).join('')}`,
+};
+function draw() {
+  document.documentElement.lang = G; document.querySelectorAll('[data-l]').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === G)); files = [];
+  if (!S) { $('#app').innerHTML = `<form id="lf" class="card" style="max-width:420px;margin:40px auto;display:grid;gap:16px"><label>${t('pw')}<input type="password" autocomplete="current-password" required></label><p class="err" role="alert"></p><button class="btn">${t('login')}</button></form>`; $('#lf').onsubmit = async e => { e.preventDefault(); try { await call('/api/login', { password: $('input', e.target).value }); await reload(); } catch (x) { $('.err').textContent = t(x.status === 429 ? 'slow' : x.status === 401 ? 'wrong' : 'error'); } }; return; }
+  const nw = k => S[k].filter(x => x.status === 'new').length;
+  $('#app').innerHTML = `<div class="tabs">${Object.keys(views).map(k => `<button data-tab="${k}" aria-pressed="${k === tab}">${t(k)}${['requests', 'signups'].includes(k) && nw(k) ? ` <b>${nw(k)}</b>` : ''}</button>`).join('')}<button data-out>${t('out')}</button></div>${views[tab]()}`;
+  if (tab === 'photos') photoForm();
+  if (tab === 'events') $('#ef').onsubmit = async e => { e.preventDefault(); const o = Object.fromEntries(new FormData(e.target)); try { await call('/api/admin/events', { ...o, places: +o.places }); await reload(); toast(t('saved')); } catch { $('.err').textContent = t('error'); } };
+}
+async function shrink(f) { const b = await createImageBitmap(f, { imageOrientation: 'from-image' }), k = Math.min(1, 2200 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close(); const o = await new Promise(r => c.toBlob(r, 'image/jpeg', .87)); if (!o) throw new Error('image'); return o; }
+function photoForm() {
+  const f = $('#pf');
+  $('#fi').onchange = e => { files = [...e.target.files]; $('#pv').innerHTML = files.map(x => `<img src="${URL.createObjectURL(x)}" alt="">`).join(''); };
+  f.onsubmit = async e => {
+    e.preventDefault(); if (!files.length) return $('#fi').click(); const b = $('button.btn', f), d = new FormData(f); b.disabled = true; let n = 0;
+    try { for (const x of files) { b.textContent = `${t('sending')} ${n + 1}/${files.length}`; const u = new URLSearchParams({ style: d.get('style'), venue: d.get('venue'), caption: d.get('caption'), photographer: d.get('photographer'), model: d.get('model'), last: d.get('last') ? '1' : '' }); const r = await fetch('/api/admin/photos?' + u, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: await shrink(x) }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error); n++; } await reload(); toast(t('sent')); }
+    catch (x) { files = files.slice(n); $('.err', f).textContent = t('fail') + (files[0]?.name || '') + ' ' + (x.message || ''); b.disabled = false; b.textContent = t('send'); }
+  };
+}
+document.addEventListener('click', async e => {
+  const c = x => e.target.closest(x); let x;
+  try {
+    if ((x = c('[data-l]'))) { G = x.dataset.l; try { localStorage.setItem('lang', G); } catch {} draw(); }
+    else if ((x = c('[data-tab]'))) { tab = x.dataset.tab; await reload(); }
+    else if (c('[data-out]')) { await call('/api/admin/logout', {}); S = null; draw(); }
+    else if ((x = c('[data-save]'))) { const r = x.closest('.row'); await call('/api/admin/status', { kind: r.dataset.kind, id: r.dataset.id, status: $('select', r).value, price: +$('input', r).value }); await reload(); toast(t('saved')); }
+    else if ((x = c('[data-delp]'))) { if (confirm(t('sure'))) { await call('/api/admin/photos/delete', { id: x.dataset.delp }); await reload(); } }
+    else if ((x = c('[data-dele]'))) { if (confirm(t('sure'))) { await call('/api/admin/events/delete', { id: x.dataset.dele }); await reload(); } }
+  } catch (x) { toast(t(x.message === 'has-signups' ? 'has' : 'error')); }
+});
+draw(); reload().catch(() => {});
+</script>
+</body>
+</html>
