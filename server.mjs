@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { SHOOTS, slots } from './public/slots.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUB = path.join(ROOT, 'public');
@@ -17,12 +18,15 @@ fs.mkdirSync(UP, { recursive: true });
 export const PRICE = { person: 300000, dress: 100000 };
 const VENUES = JSON.parse(fs.readFileSync(path.join(PUB, 'data/venues.json'), 'utf8'));
 const venueIds = new Set(VENUES.venues.map(v => v.id));
+const slotOf = new Map(slots(VENUES.venues).map(s => [s.slot, s]));
 const STYLES = ['aodai', 'cafe', 'city', 'portrait'];
 const STATUS = ['new', 'quoted', 'confirmed', 'done', 'cancelled'];
 
 const FILE = path.join(DATA, 'store.json');
 const vnDay = (plus = 0) => new Date(Date.now() + 7 * 36e5 + plus * 864e5).toISOString().slice(0, 10);
-let store, seen = 0;
+// inode + time + size: two saves in the same instant still look different
+const stamp = () => { const s = fs.statSync(FILE, { bigint: true }); return `${s.ino}-${s.mtimeNs}-${s.size}`; };
+let store, seen = '';
 if (fs.existsSync(FILE)) store = JSON.parse(fs.readFileSync(FILE, 'utf8'));
 else {
   const ev = (id, kind, venue, days, time, places, en, vi) => ({ id, kind, venue, date: vnDay(days), time, places, en, vi, sample: true });
@@ -34,15 +38,33 @@ else {
   ] };
   save();
 }
-function save() { const t = FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(store, null, 1), { mode: 0o600 }); fs.renameSync(t, FILE); seen = fs.statSync(FILE).mtimeMs; }
+function save() { const t = `${FILE}.${process.pid}.tmp`; fs.writeFileSync(t, JSON.stringify(store, null, 1), { mode: 0o600 }); fs.renameSync(t, FILE); seen = stamp(); }
 // Two copies share this file while a new version takes over: re-read it when the other one has written.
-function sync() { const m = fs.statSync(FILE).mtimeMs; if (m !== seen) { store = JSON.parse(fs.readFileSync(FILE, 'utf8')); seen = m; } }
+function sync() { const m = stamp(); if (m !== seen) { store = JSON.parse(fs.readFileSync(FILE, 'utf8')); store.swaps ||= {}; seen = m; } }
 
-// Organiser's password: ADMIN_PASSWORD, or one generated on first start.
+// Admin login. Set it with: echo 'password' | node server.mjs set-admin <username>
+// It is kept hashed in data/admin.json and read at each login. Without it: user "admin" and a generated password.
+const ADM = path.join(DATA, 'admin.json');
+if (process.argv[2] === 'set-admin') {
+  const user = String(process.argv[3] || '').trim(), pw = fs.readFileSync(0, 'utf8').replace(/\r?\n$/, '');
+  if (!user || !pw) { console.error("Usage: echo 'password' | node server.mjs set-admin <username>"); process.exit(1); }
+  const salt = crypto.randomBytes(16).toString('hex');
+  fs.writeFileSync(ADM + '.tmp', JSON.stringify({ user, salt, hash: crypto.scryptSync(pw, salt, 32).toString('hex') }), { mode: 0o600 }); fs.renameSync(ADM + '.tmp', ADM);
+  console.log('Admin login saved for ' + user + '.'); process.exit(0);
+}
 const PWF = path.join(DATA, 'admin-password.txt');
 let password = process.env.ADMIN_PASSWORD;
 if (!password) { if (!fs.existsSync(PWF)) fs.writeFileSync(PWF, crypto.randomBytes(9).toString('base64url') + '\n', { mode: 0o600 }); password = fs.readFileSync(PWF, 'utf8').trim(); }
+store.swaps ||= {}; // spot -> picture chosen by the admin
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
+function goodLogin(user, pw) {
+  const u = String(user ?? '').trim().toLowerCase();
+  if (!process.env.ADMIN_PASSWORD && fs.existsSync(ADM)) {
+    const a = JSON.parse(fs.readFileSync(ADM, 'utf8')), h = crypto.scryptSync(String(pw ?? ''), a.salt, 32);
+    return crypto.timingSafeEqual(h, Buffer.from(a.hash, 'hex')) && u === a.user.toLowerCase();
+  }
+  return crypto.timingSafeEqual(sha(pw), sha(password)) && u === 'admin';
+}
 const sessions = new Map();
 const hits = new Map();
 function limited(key, max, ms) { const t = Date.now(), a = (hits.get(key) || []).filter(x => t - x < ms); a.push(t); hits.set(key, a); if (hits.size > 5000) hits.clear(); return a.length > max; }
@@ -62,7 +84,7 @@ const left = e => Math.max(0, e.places - store.signups.filter(s => s.event === e
 const pubPhoto = ({ id, style, venue, caption, model, photographer, last }) => ({ id, src: `/uploads/${id}.jpg`, style, venue, caption, model, photographer, last });
 
 const api = {
-  'GET /api/site': () => ({ price: PRICE, events: store.events.filter(e => e.date >= vnDay()).sort((a, b) => a.date.localeCompare(b.date)).map(e => ({ ...e, left: left(e) })), photos: store.photos.map(pubPhoto).reverse() }),
+  'GET /api/site': () => ({ price: PRICE, events: store.events.filter(e => e.date >= vnDay()).sort((a, b) => a.date.localeCompare(b.date)).map(e => ({ ...e, left: left(e) })), photos: store.photos.map(pubPhoto).reverse(), swaps: store.swaps }),
   'POST /api/requests': async (req, ip) => {
     if (limited('r' + ip, 8, 36e5)) throw new Bad('slow-down', 429);
     const b = await body(req); if (b.website) return { ok: true }; // hidden field only robots fill in
@@ -80,15 +102,23 @@ const api = {
     store.signups.push(s); save(); return { ok: true, price: s.price, left: left(e) };
   },
   'POST /api/login': async (req, ip) => {
-    if (limited('l' + ip, 8, 9e5)) throw new Bad('slow-down', 429);
+    if (limited('l' + ip, 8, 9e5) || limited('login-all', 60, 9e5)) throw new Bad('slow-down', 429);
     const b = await body(req);
-    if (!crypto.timingSafeEqual(sha(b.password), sha(password))) throw new Bad('wrong-password', 401);
+    if (!goodLogin(b.user, b.password)) throw new Bad('wrong-password', 401);
     const t = crypto.randomBytes(24).toString('base64url'); sessions.set(t, Date.now() + 30 * 864e5);
     return { ok: true, _cookie: `sps=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}` };
   },
 };
+const jpeg = async req => { const b = await raw(req, 12e6); if (b.length < 100 || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) throw new Bad('jpeg-only', 415); return b; };
+const dropFile = src => src && fs.rmSync(path.join(UP, path.basename(src)), { force: true });
 const admin = {
-  'GET /api/admin': () => ({ requests: [...store.requests].reverse(), signups: [...store.signups].reverse(), events: store.events, photos: [...store.photos].reverse().map(pubPhoto) }),
+  'POST /api/admin/site-photo': async (req, ip, q) => {
+    const buf = await jpeg(req), slot = q.get('slot'); if (!slotOf.has(slot)) throw new Bad('invalid:slot');
+    const w = int(q.get('w'), 1, 20000, 'w'), h = int(q.get('h'), 1, 20000, 'h'), n = id(), old = store.swaps[slot]?.src;
+    fs.writeFileSync(path.join(UP, n + '.jpg'), buf); store.swaps[slot] = { src: `/uploads/${n}.jpg`, w, h, by: text(q.get('by'), 120) }; save(); dropFile(old); return { ok: true, photo: store.swaps[slot] };
+  },
+  'POST /api/admin/site-photo/reset': async req => { const b = await body(req); if (!slotOf.has(b.slot)) throw new Bad('invalid:slot'); const old = store.swaps[b.slot]?.src; delete store.swaps[b.slot]; save(); dropFile(old); return { ok: true }; },
+  'GET /api/admin': () => ({ requests: [...store.requests].reverse(), signups: [...store.signups].reverse(), events: store.events, swaps: store.swaps, photos: [...store.photos].reverse().map(pubPhoto) }),
   'POST /api/admin/logout': req => { sessions.delete(cookie(req)); return { ok: true }; },
   'POST /api/admin/status': async req => {
     const b = await body(req), r = (b.kind === 'signup' ? store.signups : store.requests).find(x => x.id === b.id); if (!r) throw new Bad('not-found', 404);
@@ -104,7 +134,7 @@ const admin = {
   'POST /api/admin/events/delete': async req => { const b = await body(req); if (store.signups.some(s => s.event === b.id && s.status !== 'cancelled')) throw new Bad('has-signups', 409); store.events = store.events.filter(e => e.id !== b.id); save(); return { ok: true }; },
   // Raw JPEG body, details in the query. The phone shrinks the picture first, which also drops its GPS data.
   'POST /api/admin/photos': async (req, ip, q) => {
-    const buf = await raw(req, 12e6); if (buf.length < 100 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) throw new Bad('jpeg-only', 415);
+    const buf = await jpeg(req);
     const style = q.get('style'); if (!STYLES.includes(style)) throw new Bad('invalid:style');
     const p = { id: id(), at: new Date().toISOString(), style, venue: venue(q.get('venue')), caption: text(q.get('caption'), 120), model: text(q.get('model'), 120), photographer: text(q.get('photographer'), 120), last: q.get('last') === '1' };
     fs.writeFileSync(path.join(UP, p.id + '.jpg'), buf); store.photos.push(p); save(); return { ok: true, photo: pubPhoto(p) };
@@ -112,13 +142,13 @@ const admin = {
   'POST /api/admin/photos/delete': async req => { const b = await body(req), p = store.photos.find(x => x.id === b.id); if (!p) throw new Bad('not-found', 404); store.photos = store.photos.filter(x => x !== p); save(); fs.rmSync(path.join(UP, p.id + '.jpg'), { force: true }); return { ok: true }; },
 };
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 // Facebook reads these tags without running the page's script.
-const SHARE = { incense: ['A41', 'Incense and white silk'], 'red-studio': ['A42', 'Red room'], 'garden-morning': ['A73', 'A morning with friends'] };
 const SITE_URL = process.env.SITE_URL || `http://localhost:${PORT}`;
 function page(req, res, p) {
-  const [k, title] = SHARE[p.split('/')[2]] || ['A41', 'Saigon Photo Shoot'];
-  const html = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace('content="/photos/l/A41.jpg"', `content="${SITE_URL}/photos/l/${k}.jpg"`).replace('og:title" content="Saigon Photo Shoot"', `og:title" content="${title}"`);
+  sync(); const x = SHOOTS.find(s => s.id === p.split('/')[2]), slot = x ? `shoot-${x.id}-cover` : 'home-main', title = x ? x.en : 'Saigon Photo Shoot';
+  const pic = store.swaps[slot]?.src || `/photos/l/${slotOf.get(slot).k}.jpg`;
+  const html = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace('content="/photos/l/A41.jpg"', `content="${SITE_URL}${pic}"`).replace('og:title" content="Saigon Photo Shoot"', `og:title" content="${title}"`);
   res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache' }); res.end(req.method === 'HEAD' ? undefined : html);
 }
 const PAGES = /^\/(venues|events|organise|shoots|shoots\/[\w-]+|people\/[\w-]+|credits)?$/;

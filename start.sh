@@ -18,7 +18,7 @@ fi
 for _ in $(seq 40); do
   if curl -m 2 -fsS "$URL/api/health" >/dev/null 2>&1; then
     echo "Ready: $URL"
-    [ -f public/admin.html ] && echo "Organiser: $URL/admin (password: cat data/admin-password.txt)"
+    [ -f public/admin.html ] && if [ -f data/admin.json ]; then echo "Admin: $URL/admin"; else echo "Admin: $URL/admin (user: admin, password: cat data/admin-password.txt)"; fi
     exit 0
   fi
   sleep 0.25

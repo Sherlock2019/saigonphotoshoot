@@ -21,7 +21,7 @@ The assistant column describes typical behaviour, not a measured test.
 - **Two kinds of event**: professional shoots (photographers and models) and friends' shoots (we find the photographers).
 - **Price**: 300,000 ₫ per person, plus 100,000 ₫ to rent a dress.
 - **My last shoot**: a carousel that credits the place, photographer and models.
-- **Organiser's page** (`/admin`): requests, sign-ups, events, and photo upload from a phone.
+- **Organiser's page** (`/admin`): requests, sign-ups, events, photo upload from a phone, and replacing any picture on the website.
 
 It is not a payment system: nobody pays online yet. The events, shoots and profiles marked "Sample" are illustrations.
 
@@ -40,8 +40,10 @@ Business model options are in [docs/PLAN.md](docs/PLAN.md).
 - `server.mjs`: Node.js, no dependencies. Prices are decided here (`PRICE`).
 - `public/app.js`, `public/style.css`: the pages and all texts in both languages.
 - `public/admin.html`: the organiser's page.
+- `public/slots.mjs`: every picture spot on the site. The admin's replacements are kept in `data/`, so a deploy never overwrites them.
 - `public/data/venues.json`: the venues. `public/data/photos.json`: photo credits.
 - `data/`: requests, sign-ups, uploaded photos and the password. Never committed. Back it up.
+- Admin login: `echo 'password' | node server.mjs set-admin <username>`. Stored hashed in `data/admin.json`, never in the code.
 - Settings: `PORT`, `HOST`, `DATA_DIR`, `ADMIN_PASSWORD`.
 - Map: Leaflet with OpenStreetMap tiles. Fonts: Phudu and Be Vietnam Pro, both open licence.
 
@@ -74,7 +76,7 @@ cd saigonphotoshoot
 node test.mjs       # tests
 ```
 
-First things to try: request a shoot for four friends with dresses, open `/admin` (password in `data/admin-password.txt`), confirm it, then upload a photo.
+First things to try: request a shoot for four friends with dresses, open `/admin` (user `admin`, password in `data/admin-password.txt`), confirm it, then upload a photo.
 
 Investors: *amount and use of funds to be defined.*
 

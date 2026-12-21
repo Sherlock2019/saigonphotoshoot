@@ -1,5 +1,5 @@
 // node test.mjs: runs the server on a spare port with throwaway data.
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,8 +22,10 @@ try {
   is('full event refuses', (await post('/api/signups', { event: ev.id, role: 'friend', name: 'Z', contact: '1' })).status === 409);
   is('admin needs login', (await fetch(B + '/api/admin')).status === 401);
   is('upload needs login', (await fetch(B + '/api/admin/photos?style=aodai', { method: 'POST', body: 'x' })).status === 401);
-  is('wrong password', (await post('/api/login', { password: 'no' })).status === 401);
-  const cookie = (await post('/api/login', { password: 'test-only' })).headers.get('set-cookie').split(';')[0], H = { cookie };
+  is('wrong password', (await post('/api/login', { user: 'admin', password: 'no' })).status === 401);
+  is('wrong username', (await post('/api/login', { user: 'x', password: 'test-only' })).status === 401);
+  is('password alone is refused', (await post('/api/login', { password: 'test-only' })).status === 401);
+  const cookie = (await post('/api/login', { user: 'admin', password: 'test-only' })).headers.get('set-cookie').split(';')[0], H = { cookie };
   const a = await (await fetch(B + '/api/admin', { headers: H })).json(); is('admin sees requests', a.requests.length === 3 && a.requests[0].contact === '0900');
   await post('/api/admin/status', { kind: 'request', id: a.requests[0].id, status: 'quoted', price: 2000000 }, H);
   is('admin changes the price', (await (await fetch(B + '/api/admin', { headers: H })).json()).requests[0].price === 2000000);
@@ -36,6 +38,14 @@ try {
   await post('/api/admin/photos/delete', { id: up.photo.id }, H); is('deleted photo is gone', (await fetch(B + up.photo.src)).status === 404);
   for (const p of ['/', '/venues', '/organise', '/shoots/incense', '/admin']) is(p, (await fetch(B + p)).status === 200);
   for (const p of ['/../server.mjs', '/..%2fserver.mjs', '/%2e%2e/data/store.json', '/uploads/..%2fstore.json', '/nope']) is('blocked ' + p, [403, 404].includes((await fetch(B + p)).status));
+  const spot = q => fetch(B + '/api/admin/site-photo?' + q, { method: 'POST', headers: H, body: jpg });
+  is('changing a picture needs login', (await fetch(B + '/api/admin/site-photo?slot=home-main&w=1&h=1', { method: 'POST', body: jpg })).status === 401);
+  is('unknown spot refused', (await spot('slot=nope&w=500&h=300')).status === 400);
+  const s1 = (await (await spot('slot=home-main&w=500&h=300&by=An')).json()).photo, s2 = (await (await spot('slot=home-main&w=500&h=300&by=Binh')).json()).photo;
+  const sw = async () => (await (await fetch(B + '/api/site')).json()).swaps;
+  is('picture changed', (await sw())['home-main'].src === s2.src && s2.by === 'Binh'); is('replaced file is removed', (await fetch(B + s1.src)).status === 404);
+  is('Facebook shows the new picture', (await (await fetch(B + '/')).text()).includes(s2.src));
+  await post('/api/admin/site-photo/reset', { slot: 'home-main' }, H); is('original restored', !(await sw())['home-main'] && (await (await fetch(B + '/')).text()).includes('/photos/l/A41.jpg'));
   is('Facebook picture of a shoot', (await (await fetch(B + '/shoots/red-studio')).text()).includes('/photos/l/A42.jpg"'));
   // a second copy on the same data, as during a deploy
   const two = spawn(process.execPath, ['server.mjs'], { cwd: import.meta.dirname, env: { ...process.env, PORT: 4498, HOST: '127.0.0.1', DATA_DIR: dir, ADMIN_PASSWORD: 'test-only' } });
@@ -45,6 +55,16 @@ try {
     await fetch('http://127.0.0.1:4498/api/requests', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...R, name: 'OnSecond' }) });
     const n = (await (await fetch(B + '/api/admin', { headers: H })).json()).requests.map(r => r.name); is('two copies lose nothing', n.includes('OnFirst') && n.includes('OnSecond') && n.length === 5);
   } finally { two.kill(); }
+  // the saved login, as set with set-admin
+  const { ADMIN_PASSWORD, ...env } = process.env, own = { ...env, PORT: 4497, HOST: '127.0.0.1', DATA_DIR: dir };
+  execFileSync(process.execPath, ['server.mjs', 'set-admin', 'Someone'], { cwd: import.meta.dirname, env: own, input: 'their secret\n' });
+  is('login file holds no plain password', !fs.readFileSync(path.join(dir, 'admin.json'), 'utf8').includes('their secret'));
+  const three = spawn(process.execPath, ['server.mjs'], { cwd: import.meta.dirname, env: own });
+  try {
+    for (let i = 0; i < 40; i++) { try { await fetch('http://127.0.0.1:4497/api/health'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+    const log = o => fetch('http://127.0.0.1:4497/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) }).then(r => r.status);
+    is('saved login works', await log({ user: 'someone', password: 'their secret' }) === 200); is('saved login refuses others', await log({ user: 'someone', password: 'x' }) === 401 && await log({ user: 'admin', password: 'their secret' }) === 401);
+  } finally { three.kill(); }
   is('data is saved', JSON.parse(fs.readFileSync(path.join(dir, 'store.json'))).requests.length === 5);
   const ph = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'public/data/photos.json')));
   is('every photo has a credit', Object.values(ph).every(p => p.lic && p.page && (p.by || /public|cc0/i.test(p.lic))));
