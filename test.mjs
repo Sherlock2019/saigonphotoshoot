@@ -3,8 +3,11 @@ import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
+import crypto from 'node:crypto';
+const pushes = [], phone = http.createServer((q, r) => { pushes.push(q); r.writeHead(q.url === '/gone' ? 410 : 201); r.end(); }).listen(4496, '127.0.0.1');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sps-')), B = 'http://127.0.0.1:4499';
-const srv = spawn(process.execPath, ['server.mjs'], { cwd: import.meta.dirname, env: { ...process.env, PORT: 4499, HOST: '127.0.0.1', DATA_DIR: dir, ADMIN_PASSWORD: 'test-only' }, stdio: 'inherit' });
+const srv = spawn(process.execPath, ['server.mjs'], { cwd: import.meta.dirname, env: { ...process.env, PORT: 4499, HOST: '127.0.0.1', DATA_DIR: dir, ADMIN_PASSWORD: 'test-only', PUSH_TEST: '1' }, stdio: 'inherit' });
 let ok = 0, bad = 0; const is = (n, c) => { c ? ok++ : (bad++, console.log('FAIL', n)); };
 let ipn = 1; const post = (u, o, h = {}) => fetch(B + u, { method: 'POST', headers: { 'content-type': 'application/json', 'x-real-ip': '10.0.0.' + ipn++, ...h }, body: JSON.stringify(o) });
 try {
@@ -43,7 +46,7 @@ try {
   is('uploaded photo is served', (await (await fetch(B + up.photo.src)).arrayBuffer()).byteLength === jpg.length);
   is('photo is on the site', (await (await fetch(B + '/api/site')).json()).photos[0].caption === 'Hi');
   await post('/api/admin/photos/delete', { id: up.photo.id }, H); is('deleted photo is gone', (await fetch(B + up.photo.src)).status === 404);
-  for (const p of ['/', '/venues', '/organise', '/shoots/incense', '/admin']) is(p, (await fetch(B + p)).status === 200);
+  for (const p of ['/', '/venues', '/organise', '/account', '/model-shoot', '/shoots/incense', '/admin']) is(p, (await fetch(B + p)).status === 200);
   for (const p of ['/../server.mjs', '/..%2fserver.mjs', '/%2e%2e/data/store.json', '/uploads/..%2fstore.json', '/nope']) is('blocked ' + p, [403, 404].includes((await fetch(B + p)).status));
   const spot = q => fetch(B + '/api/admin/site-photo?' + q, { method: 'POST', headers: H, body: jpg });
   is('changing a picture needs login', (await fetch(B + '/api/admin/site-photo?slot=home-main&w=1&h=1', { method: 'POST', body: jpg })).status === 401);
@@ -64,13 +67,41 @@ try {
   await put({ reset: true }); is('eye restored, own photo removed', (await eyes()).length === 15 && (await fetch(B + e1[0].src)).status === 404);
   const ui = async () => (await (await fetch(B + '/api/site')).json()).ui; is('home design is V1', await ui() === 'v1'); await post('/api/admin/ui', { ui: 'v2' }, H); is('admin picks V2', await ui() === 'v2');
   is('unknown design refused', (await post('/api/admin/ui', { ui: 'v9' }, H)).status === 400); is('design needs login', (await post('/api/admin/ui', { ui: 'v1' })).status === 401);
+  // members
+  const J = r => r.json(), reg = o => post('/api/register', { role: 'model', name: 'Mai', contact: '+84 901 234 567', password: 'secret1', adult: true, insta: 'https://www.instagram.com/mai.m/?x=1', ...o }), ck = r => ({ cookie: r.headers.get('set-cookie').split(';')[0] }), get = (u, h = {}) => fetch(B + u, { headers: h });
+  const m1 = await reg(), MM = ck(m1), mai = (await J(m1)).me; is('model registers', mai.contact === '0901234567' && mai.insta === 'mai.m' && !JSON.stringify(mai).includes('hash'));
+  for (const [n, o, c] of [['same phone', { contact: '0901234567' }, 409], ['short password', { contact: 'a@b.vn', password: '123' }, 400], ['under 18', { contact: 'a@b.vn', adult: false }, 400], ['wrong role', { contact: 'a@b.vn', role: 'admin' }, 400], ['bad contact', { contact: 'hello' }, 400]]) is('register refuses ' + n, (await reg(o)).status === c);
+  const PH = ck(await reg({ role: 'photographer', name: 'An', contact: 'An@Foto.vn', insta: '' }));
+  is('member login', (await post('/api/member-login', { contact: 'an@foto.vn', password: 'secret1' })).status === 200); is('member wrong password', (await post('/api/member-login', { contact: 'an@foto.vn', password: 'x' })).status === 401);
+  const al = await post('/api/member-login', { contact: 'admin', password: 'test-only' }); is('organiser signs in on the same page', (await J(al)).admin && (await get('/api/admin', ck(al))).status === 200);
+  is('a member is not an admin', (await get('/api/admin', MM)).status === 401); is('forged cookie refused', (await get('/api/me', { cookie: MM.cookie.slice(0, -3) + 'AAA' })).status === 401);
+  is('models hidden from visitors', (await get('/api/models')).status === 401); is('models hidden from models', (await get('/api/models', MM)).status === 403);
+  const ml = await J(await get('/api/models', PH)); is('photographer sees models, no phone', ml.models.length === 1 && ml.models[0].name === 'Mai' && !JSON.stringify(ml).includes('0901234567'));
+  is('members not public', !JSON.stringify(await J(await get('/api/site'))).includes('Mai'));
+  is('alert address checked', (await post('/api/me/push', { endpoint: 'https://evil.example/x' }, MM)).status === 400 && (await post('/api/me/push', { endpoint: 'http://169.254.169.254/' }, MM)).status === 400);
+  await post('/api/me/push', { endpoint: 'http://127.0.0.1:4496/mai' }, MM); await post('/api/me/push', { endpoint: 'http://127.0.0.1:4496/gone' }, PH);
+  is('visitor cannot invite', (await post('/api/requests', { ...R, models: [mai.id] })).status === 401); is('model cannot invite', (await post('/api/requests', { ...R, models: [mai.id] }, MM)).status === 403); is('unknown model refused', (await post('/api/requests', { ...R, models: ['zz'] }, PH)).status === 400);
+  const rq = await J(await post('/api/requests', { ...R, name: 'An', models: [mai.id] }, PH)), wait = async f => { for (let i = 0; i < 30 && !f(); i++) await new Promise(r => setTimeout(r, 100)); return f(); };
+  is('the model gets an alert', await wait(() => pushes.length === 1)); const [, tk, sg, pk] = /vapid t=(.+)\.([\w-]+), k=(.+)/.exec(pushes[0].headers.authorization), raw = Buffer.from(pk, 'base64url');
+  is('alert is signed', crypto.verify('sha256', Buffer.from(tk), { key: crypto.createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: raw.subarray(1, 33).toString('base64url'), y: raw.subarray(33).toString('base64url') } }), dsaEncoding: 'ieee-p1363' }, Buffer.from(sg, 'base64url')));
+  is('alert text', (await J(await get('/api/me/news', MM))).title === 'An would like to shoot with you'); is('invitation in the account', (await J(await get('/api/me', MM))).invites[0]?.id === rq.id);
+  is('dresses for the models', (await J(await post('/api/requests', { ...R, kind: 'model', people: 1, photographers: 1, dresses: 3, name: 'An' }, PH))).price === 600000);
+  await post('/api/me/answer', { request: rq.id, answer: 'yes' }, MM); is('photographer sees the answer', (await J(await get('/api/me', PH))).requests[1].models[0].answer === 'yes'); is('others cannot answer', (await post('/api/me/answer', { request: rq.id, answer: 'no' }, PH)).status === 404);
+  is('dead alert address removed', await wait(() => pushes.length === 2) && !(await new Promise(r => setTimeout(r, 200)), (await J(await get('/api/me', PH))).me.push));
+  pushes.length = 0; is('new event tells every member', (await J(await add({ title: 'For all', weekly: false }))).told === 2 && await wait(() => pushes.length === 1) && (await J(await get('/api/me/news', PH))).title === 'New event: For all');
+  const adm = await J(await get('/api/admin', H)); is('admin sees members and choices', adm.members.length === 2 && adm.requests[1].models[0].name === 'Mai' && adm.requests[0].kind === 'model' && !JSON.stringify(adm.members).includes('hash'));
+  const pic = (await J(await fetch(B + '/api/me/photo', { method: 'POST', headers: MM, body: jpg }))).me.photos[0]; is('member photo', (await fetch(B + pic)).status === 200);
+  const ph3 = async n => (await J(await fetch(B + '/api/me/photo?n=' + n, { method: 'POST', headers: MM, body: jpg }))).me?.photos; await ph3(1); const p3 = await ph3(2); is('three photos', p3.length === 3 && (await ph3(3)) === undefined && (await J(await get('/api/models', PH))).models[0].photos.length === 3);
+  is('photo removed', (await J(await post('/api/me/photo/delete', { n: 1 }, MM))).me.photos.length === 2 && (await fetch(B + p3[1])).status === 404);
+  const np = (await J(await post('/api/admin/members/password', { id: mai.id }, H))).password; is('new password ends old sessions', (await get('/api/me', MM)).status === 401); const M2 = ck(await post('/api/member-login', { contact: '0901 234 567', password: np })); is('new password works', (await get('/api/me', M2)).status === 200);
+  await post('/api/me/delete', {}, M2); is('member deletes account and photo', (await fetch(B + pic)).status === 404 && (await J(await get('/api/models', PH))).models.length === 0);
   // a second copy on the same data, as during a deploy
   const two = spawn(process.execPath, ['server.mjs'], { cwd: import.meta.dirname, env: { ...process.env, PORT: 4498, HOST: '127.0.0.1', DATA_DIR: dir, ADMIN_PASSWORD: 'test-only' } });
   try {
     for (let i = 0; i < 40; i++) { try { await fetch('http://127.0.0.1:4498/api/health'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
     await post('/api/requests', { ...R, name: 'OnFirst' });
     await fetch('http://127.0.0.1:4498/api/requests', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...R, name: 'OnSecond' }) });
-    const n = (await (await fetch(B + '/api/admin', { headers: H })).json()).requests.map(r => r.name); is('two copies lose nothing', n.includes('OnFirst') && n.includes('OnSecond') && n.length === 5);
+    const n = (await (await fetch(B + '/api/admin', { headers: H })).json()).requests.map(r => r.name); is('two copies lose nothing', n.includes('OnFirst') && n.includes('OnSecond') && n.length === 7);
   } finally { two.kill(); }
   // the saved login, as set with set-admin
   const { ADMIN_PASSWORD, ...env } = process.env, own = { ...env, PORT: 4497, HOST: '127.0.0.1', DATA_DIR: dir };
@@ -82,8 +113,11 @@ try {
     const log = o => fetch('http://127.0.0.1:4497/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) }).then(r => r.status);
     is('saved login works', await log({ user: 'someone', password: 'their secret' }) === 200); for (const w of ['THEIR SECRET', 'Their secret', ' their secret ']) is('login forgives ' + w, await log({ user: 'Someone', password: w }) === 200); is('saved login refuses others', await log({ user: 'someone', password: 'x' }) === 401 && await log({ user: 'admin', password: 'their secret' }) === 401);
   } finally { three.kill(); }
-  is('data is saved', JSON.parse(fs.readFileSync(path.join(dir, 'store.json'))).requests.length === 5);
+  // recall three days before, once per date
+  const four = spawn(process.execPath, ['server.mjs'], { cwd: import.meta.dirname, env: { ...process.env, PORT: 4495, HOST: '127.0.0.1', DATA_DIR: dir, ADMIN_PASSWORD: 'x', REMIND_MS: '300', PUSH_TEST: '1' } });
+  try { const f = path.join(dir, 'store.json'); await new Promise(r => setTimeout(r, 1200)); const s1 = JSON.parse(fs.readFileSync(f)), v1 = fs.statSync(f).mtimeMs; await new Promise(r => setTimeout(r, 800)); is('weekly event recalled once', s1.members[0].news.title.startsWith('New event') && s1.events.filter(e => !e.sample && e.told).length > 0 && fs.statSync(f).mtimeMs === v1); } finally { four.kill(); }
+  is('data is saved', JSON.parse(fs.readFileSync(path.join(dir, 'store.json'))).requests.length === 7);
   const ph = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'public/data/photos.json')));
   is('every photo has a credit', Object.values(ph).every(p => p.lic && p.page && (p.by || /public|cc0/i.test(p.lic))));
-} finally { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+} finally { srv.kill(); phone.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 console.log(`${ok} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

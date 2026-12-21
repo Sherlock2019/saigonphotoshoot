@@ -40,7 +40,7 @@ else {
 }
 function save() { const t = `${FILE}.${process.pid}.tmp`; fs.writeFileSync(t, JSON.stringify(store, null, 1), { mode: 0o600 }); fs.renameSync(t, FILE); seen = stamp(); }
 // Two copies share this file while a new version takes over: re-read it when the other one has written.
-function sync() { const m = stamp(); if (m !== seen) { store = JSON.parse(fs.readFileSync(FILE, 'utf8')); store.swaps ||= {}; seen = m; } }
+function sync() { const m = stamp(); if (m !== seen) { store = JSON.parse(fs.readFileSync(FILE, 'utf8')); store.swaps ||= {}; store.members ||= []; seen = m; } }
 
 // Admin login. Set it with: echo 'password' | node server.mjs set-admin <username>
 // It is kept hashed in data/admin.json and read at each login. Without it: user "admin" and a generated password.
@@ -55,6 +55,7 @@ if (process.argv[2] === 'set-admin') {
 const PWF = path.join(DATA, 'admin-password.txt');
 let password = process.env.ADMIN_PASSWORD;
 if (!password) { if (!fs.existsSync(PWF)) fs.writeFileSync(PWF, crypto.randomBytes(9).toString('base64url') + '\n', { mode: 0o600 }); password = fs.readFileSync(PWF, 'utf8').trim(); }
+store.members ||= []; // models and photographers with an account
 store.swaps ||= {}; // spot -> picture chosen by the admin
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 // Phones and Caps Lock change capitals: also accept a stray space, inverted capitals or a capital first letter.
@@ -90,7 +91,7 @@ const datesOf = e => {
   return [0, 7, 14, 21].map(n => new Date(+d + n * 864e5).toISOString().slice(0, 10));
 };
 const left = (e, date) => Math.max(0, e.places - store.signups.filter(s => s.event === e.id && (s.date || e.date) === date && s.status !== 'cancelled').length);
-const pubEvent = e => { const dates = datesOf(e).map(date => ({ date, left: left(e, date) })), next = dates.find(d => d.left) || dates[0]; return next && { ...e, ...next, dates }; };
+const pubEvent = e => { const dates = datesOf(e).map(date => ({ date, left: left(e, date) })), next = dates.find(d => d.left) || dates[0]; const { told, ...pub } = e; return next && { ...pub, ...next, dates }; };
 const pubPhoto = ({ id, style, venue, caption, model, photographer, last }) => ({ id, src: `/uploads/${id}.jpg`, style, venue, caption, model, photographer, last });
 
 // Photos inside the eye. ref: wall-<picture> (portfolio), photo-<id> (admin's photo), eye-<id> (sent for the eye only)
@@ -100,25 +101,101 @@ function eyePhoto({ ref, x, y, z }) {
   if (kind === 'photo' && store.photos.some(p => p.id === key)) return one(`/uploads/${key}.jpg`);
   if (kind === 'eye' && /^[0-9a-f]{10}$/.test(key) && fs.existsSync(path.join(UP, key + '.jpg'))) return one(`/uploads/${key}.jpg`);
 }
+// ---------- members ----------
+const keyFile = (name, make) => { const f = path.join(DATA, name); if (!fs.existsSync(f)) fs.writeFileSync(f, make(), { mode: 0o600 }); return fs.readFileSync(f, 'utf8').trim(); };
+const SECRET = keyFile('member-secret.txt', () => crypto.randomBytes(32).toString('hex'));
+const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString('hex');
+const setPw = (m, pw) => { m.salt = crypto.randomBytes(16).toString('hex'); m.hash = hashPw(pw, m.salt); };
+// signed cookie: it survives a new version of the site and stops working when the password changes
+const seal = (m, exp) => crypto.createHmac('sha256', SECRET).update(m.id + '.' + exp + '.' + m.hash).digest('base64url');
+const memberOf = req => { const [, i, exp, sig] = /(?:^|; )spm=([0-9a-f]{10})\.(\d+)\.([\w-]{43})/.exec(req.headers.cookie || '') || []; const m = i && store.members.find(x => x.id === i); return m && +exp > Date.now() && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(seal(m, exp))) ? m : null; };
+const needMember = (req, role) => { const m = memberOf(req); if (!m) throw new Bad('login', 401); if (role && m.role !== role) throw new Bad('wrong-role', 403); return m; };
+const memberCookie = (req, m) => { const exp = Date.now() + 180 * 864e5; return `spm=${m ? `${m.id}.${exp}.${seal(m, exp)}` : ''}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${m ? 15552000 : 0}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`; };
+const contactKey = v => { const s = String(v ?? '').trim().toLowerCase(); if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) && s.length <= 120) return s; const d = s.replace(/[\s().-]/g, '').replace(/^(\+84|0084|84(?=\d{9}$))/, '0'); if (!/^\+?\d{8,15}$/.test(d)) throw new Bad('invalid:contact'); return d; };
+const instaOf = v => { const s = String(v ?? '').trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/^@/, '').replace(/[/?].*$/, ''); if (s && !/^[\w.]{1,30}$/.test(s)) throw new Bad('invalid:insta'); return s; };
+const card = m => ({ id: m.id, name: m.name, insta: m.insta, about: m.about, photos: m.photos || [] });
+const meView = m => m && ({ ...card(m), role: m.role, contact: m.contact, push: !!m.subs?.length });
+const chosen = r => (r.models || []).map(c => { const m = store.members.find(x => x.id === c.id); return m && { ...card(m), answer: c.answer }; }).filter(Boolean);
+
+// Phone alerts (Web Push). The message is empty: sw.js then reads /api/me/news.
+const VAPID = JSON.parse(keyFile('push-key.json', () => JSON.stringify(crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' }))));
+const pushKey = crypto.createPrivateKey({ key: VAPID, format: 'jwk' }), PUSH_PUB = Buffer.concat([Buffer.from([4]), Buffer.from(VAPID.x, 'base64url'), Buffer.from(VAPID.y, 'base64url')]).toString('base64url');
+const pushHost = u => (u.protocol === 'https:' && /(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/.test(u.hostname)) || (process.env.PUSH_TEST && u.hostname === '127.0.0.1');
+async function pushTo(mid, endpoint) {
+  const b = o => Buffer.from(JSON.stringify(o)).toString('base64url'), site = process.env.SITE_URL || '';
+  const t = b({ typ: 'JWT', alg: 'ES256' }) + '.' + b({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 36000, sub: site.startsWith('https') ? site : 'https://example.com' });
+  try {
+    const r = await fetch(endpoint, { method: 'POST', headers: { TTL: '86400', Urgency: 'high', Authorization: `vapid t=${t}.${crypto.sign('sha256', Buffer.from(t), { key: pushKey, dsaEncoding: 'ieee-p1363' }).toString('base64url')}, k=${PUSH_PUB}` }, signal: AbortSignal.timeout(8000), redirect: 'error' });
+    if (r.status === 404 || r.status === 410) { sync(); const m = store.members.find(x => x.id === mid); if (m) { m.subs = m.subs.filter(x => x !== endpoint); save(); } } else if (!r.ok) console.error('push refused', r.status);
+  } catch (e) { console.error('push failed', e.name); }
+}
+// Tell members something: kept in their account, and sent to the phones that accepted alerts
+function tell(members, say) { for (const m of members) m.news = say(m.lang === 'vi'); save(); for (const m of members) for (const s of m.subs || []) pushTo(m.id, s); return members.length; }
+const dmy = d => d.split('-').reverse().join('/'), placeOf = (i, vi) => { const v = VENUES.venues.find(x => x.id === i); return v ? (vi && v.nameVi) || v.name : ''; };
+const tellEvent = (e, date, soon) => tell(store.members, vi => ({ title: soon ? (vi ? 'Sắp diễn ra: ' + e.vi : 'Coming up: ' + e.en) : (vi ? 'Sự kiện mới: ' + e.vi : 'New event: ' + e.en), body: `${dmy(date)}, ${e.time}, ${placeOf(e.venue, vi)}. ${vi ? 'Chạm để tham gia.' : 'Tap to join.'}`, url: '/events' }));
+// Each date of each event is recalled once, three days before, between 9:00 and 20:00 in Vietnam
+function remind() {
+  sync(); const h = new Date(Date.now() + 7 * 36e5).getUTCHours(); if (!process.env.REMIND_MS && (h < 9 || h >= 20)) return;
+  for (const e of store.events) { const d = datesOf(e)[0]; if (e.sample || !d || d > vnDay(3) || e.told?.includes(d) || !left(e, d)) continue; e.told = [...(e.told || []).slice(-5), d]; save(); tellEvent(e, d, true); }
+}
+
 const eyeList = () => { const l = (store.eye || []).map(eyePhoto).filter(Boolean); return l.length ? l : EYE.map(eyePhoto); };
 function setEye(list) { const old = store.eye || []; if (list) store.eye = list; else delete store.eye; save(); for (const o of old) if (o.ref.startsWith('eye-') && !list?.some(n => n.ref === o.ref)) dropFile(o.ref.slice(4) + '.jpg'); }
 
 const api = {
-  'GET /api/site': () => ({ price: PRICE, events: store.events.map(pubEvent).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date)), photos: store.photos.map(pubPhoto).reverse(), swaps: store.swaps, eye: eyeList(), ui: store.ui || 'v1' }),
+  'GET /api/site': req => ({ me: meView(memberOf(req)), pushKey: PUSH_PUB, price: PRICE, events: store.events.map(pubEvent).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date)), photos: store.photos.map(pubPhoto).reverse(), swaps: store.swaps, eye: eyeList(), ui: store.ui || 'v1' }),
   'POST /api/requests': async (req, ip) => {
     if (limited('r' + ip, 8, 36e5)) throw new Bad('slow-down', 429);
     const b = await body(req); if (b.website) return { ok: true }; // hidden field only robots fill in
-    const people = int(b.people, 1, 60, 'people'), dresses = int(b.dresses || 0, 0, people, 'dresses');
-    const r = { id: id(), at: new Date().toISOString(), status: 'new', people, dresses, photographers: int(b.photographers, 1, 20, 'photographers'), date: day(b.date, 'date'), venue: venue(b.venue), theme: text(b.theme, 40), other: text(b.other, 200), name: text(b.name, 80, 'name', true), contact: text(b.contact, 120, 'contact', true), note: text(b.note, 1000), lang: b.lang === 'vi' ? 'vi' : 'en', price: people * PRICE.person + dresses * PRICE.dress };
-    store.requests.push(r); save(); return { ok: true, id: r.id, price: r.price };
+    const people = int(b.people, 1, 60, 'people'), model = b.kind === 'model', dresses = int(b.dresses || 0, 0, model ? 60 : people, 'dresses'); // on a model shoot the dresses are for the models
+    const r = { id: id(), at: new Date().toISOString(), status: 'new', ...(model ? { kind: 'model' } : {}), people, dresses, photographers: int(b.photographers, 1, 20, 'photographers'), date: day(b.date, 'date'), venue: venue(b.venue), theme: text(b.theme, 40), other: text(b.other, 200), name: text(b.name, 80, 'name', true), contact: text(b.contact, 120, 'contact', true), note: text(b.note, 1000), lang: b.lang === 'vi' ? 'vi' : 'en', price: people * PRICE.person + dresses * PRICE.dress };
+    const m = memberOf(req); if (m) r.member = m.id;
+    if (b.models !== undefined && (!Array.isArray(b.models) || b.models.length > 20)) throw new Bad('invalid:models');
+    if (b.models?.length) { needMember(req, 'photographer'); const ids = [...new Set(b.models.map(String))], ms = ids.map(i => store.members.find(x => x.id === i && x.role === 'model')); if (ms.some(x => !x)) throw new Bad('invalid:models'); r.models = ids.map(i => ({ id: i, answer: '' })); store.requests.push(r); tell(ms, vi => ({ title: vi ? `${m.name} muốn chụp cùng bạn` : `${m.name} would like to shoot with you`, body: `${dmy(r.date)}${r.venue || r.other ? ', ' + (placeOf(r.venue, vi) || r.other) : ''}. ${vi ? 'Bạn có rảnh không?' : 'Are you free?'}`, url: '/account' })); }
+    else { store.requests.push(r); save(); }
+    return { ok: true, id: r.id, price: r.price };
   },
+  'POST /api/register': async (req, ip) => {
+    if (limited('m' + ip, 10, 36e5)) throw new Bad('slow-down', 429);
+    const b = await body(req); if (b.website) return { ok: true };
+    if (!['model', 'photographer'].includes(b.role)) throw new Bad('invalid:role'); if (b.adult !== true) throw new Bad('missing:adult');
+    const pw = String(b.password ?? ''); if (pw.length < 6 || pw.length > 200) throw new Bad('short-password');
+    const m = { id: id(), at: new Date().toISOString(), role: b.role, name: text(b.name, 80, 'name', true), contact: contactKey(b.contact), insta: instaOf(b.insta), about: text(b.about, 400), photos: [], lang: b.lang === 'vi' ? 'vi' : 'en', subs: [] };
+    if (store.members.some(x => x.contact === m.contact)) throw new Bad('taken', 409);
+    setPw(m, pw); store.members.push(m); save(); return { ok: true, me: meView(m), _cookie: memberCookie(req, m) };
+  },
+  // the organiser can sign in here too
+  'POST /api/member-login': async (req, ip) => {
+    if (limited('l' + ip, 8, 9e5) || limited('login-all', 60, 9e5)) throw new Bad('slow-down', 429);
+    const b = await body(req); if (goodLogin(b.contact, b.password)) { hits.delete('l' + ip); return { ok: true, admin: true, _cookie: adminCookie(req) }; }
+    let k; try { k = contactKey(b.contact); } catch { throw new Bad('wrong-password', 401); }
+    const m = store.members.find(x => x.contact === k), h = hashPw(b.password ?? '', m?.salt || 'none'); if (!m || !crypto.timingSafeEqual(Buffer.from(h), Buffer.from(m.hash))) throw new Bad('wrong-password', 401);
+    hits.delete('l' + ip); return { ok: true, me: meView(m), _cookie: memberCookie(req, m) };
+  },
+  'POST /api/member-logout': req => ({ ok: true, _cookie: memberCookie(req) }),
+  'GET /api/me': req => {
+    const m = needMember(req), who = i => store.members.find(x => x.id === i);
+    return { me: meView(m), news: m.news || null,
+      invites: store.requests.filter(r => r.date >= vnDay() && r.status !== 'cancelled' && r.models?.some(c => c.id === m.id)).map(r => ({ id: r.id, by: who(r.member)?.name || r.name, insta: who(r.member)?.insta || '', date: r.date, venue: r.venue, other: r.other, theme: r.theme, answer: r.models.find(c => c.id === m.id).answer })),
+      requests: store.requests.filter(r => r.member === m.id).slice(-20).reverse().map(r => ({ id: r.id, date: r.date, venue: r.venue, other: r.other, status: r.status, price: r.price, models: chosen(r) })),
+      joined: store.signups.filter(s => s.member === m.id && s.status !== 'cancelled' && (s.date || '') >= vnDay()).map(s => ({ event: s.event, date: s.date })) };
+  },
+  'GET /api/me/news': req => needMember(req).news || {},
+  'POST /api/me': async req => { const b = await body(req), m = needMember(req), o = { name: text(b.name, 80, 'name', true), insta: instaOf(b.insta), about: text(b.about, 400), lang: b.lang === 'vi' ? 'vi' : 'en' }; Object.assign(m, o); save(); return { ok: true, me: meView(m) }; },
+  'POST /api/me/photo': async (req, ip, q) => { needMember(req); const at = int(q.get('n') || 0, 0, 2, 'n'); if (limited('p' + ip, 20, 36e5)) throw new Bad('slow-down', 429); const buf = await jpeg(req), m = needMember(req), n = id(), ps = m.photos ||= [], old = ps[at]; fs.writeFileSync(path.join(UP, n + '.jpg'), buf); ps[Math.min(at, ps.length)] = `/uploads/${n}.jpg`; save(); dropFile(old); return { ok: true, me: meView(m) }; },
+  'POST /api/me/photo/delete': async req => { const b = await body(req), m = needMember(req), at = int(b.n, 0, 2, 'n'), [old] = (m.photos || []).splice(at, 1); save(); dropFile(old); return { ok: true, me: meView(m) }; },
+  'POST /api/me/push': async req => { const b = await body(req), m = needMember(req); if (b.off) m.subs = []; else { let u; try { u = new URL(b.endpoint); } catch { throw new Bad('invalid:endpoint'); } if (!pushHost(u) || u.href.length > 1000) throw new Bad('invalid:endpoint'); for (const x of store.members) x.subs = (x.subs || []).filter(s => s !== u.href); m.subs = [...m.subs, u.href].slice(-5); } save(); return { ok: true, me: meView(m) }; },
+  'POST /api/me/answer': async req => { const b = await body(req), m = needMember(req), r = store.requests.find(x => x.id === b.request), c = r?.models?.find(x => x.id === m.id); if (!c) throw new Bad('not-found', 404); if (!['yes', 'no'].includes(b.answer)) throw new Bad('invalid:answer'); c.answer = b.answer; save(); const p = store.members.find(x => x.id === r.member); if (p) tell([p], vi => ({ title: b.answer === 'yes' ? (vi ? `${m.name} đồng ý tham gia` : `${m.name} says yes`) : (vi ? `${m.name} không rảnh` : `${m.name} is not free`), body: dmy(r.date), url: '/account' })); return { ok: true }; },
+  'POST /api/me/delete': async req => { await body(req); removeMember(needMember(req)); return { ok: true, _cookie: memberCookie(req) }; },
+  // models are shown to signed-in photographers only, without phone or email
+  'GET /api/models': req => { needMember(req, 'photographer'); return { models: store.members.filter(m => m.role === 'model').map(card).reverse() }; },
   'POST /api/signups': async (req, ip) => {
     if (limited('s' + ip, 8, 36e5)) throw new Bad('slow-down', 429);
     const b = await body(req); if (b.website) return { ok: true };
     const e = store.events.find(x => x.id === b.event), dates = e ? datesOf(e) : [], date = b.date || dates[0]; if (!dates.includes(date)) throw new Bad('invalid:event', 404);
     if (!left(e, date)) throw new Bad('full', 409);
     if (!['photographer', 'model', 'friend'].includes(b.role)) throw new Bad('invalid:role');
-    const s = { id: id(), at: new Date().toISOString(), status: 'new', event: e.id, date, role: b.role, dress: !!b.dress, name: text(b.name, 80, 'name', true), contact: text(b.contact, 120, 'contact', true), price: PRICE.person + (b.dress ? PRICE.dress : 0) };
+    const s = { id: id(), at: new Date().toISOString(), status: 'new', event: e.id, date, role: b.role, dress: !!b.dress, name: text(b.name, 80, 'name', true), contact: text(b.contact, 120, 'contact', true), price: PRICE.person + (b.dress ? PRICE.dress : 0), ...(memberOf(req) ? { member: memberOf(req).id } : {}) };
     store.signups.push(s); save(); return { ok: true, price: s.price, date, left: left(e, date) };
   },
   'POST /api/login': async (req, ip) => {
@@ -126,10 +203,11 @@ const api = {
     const b = await body(req);
     if (!goodLogin(b.user, b.password)) throw new Bad('wrong-password', 401);
     hits.delete('l' + ip);
-    const t = crypto.randomBytes(24).toString('base64url'); sessions.set(t, Date.now() + 30 * 864e5);
-    return { ok: true, _cookie: `sps=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}` };
+    return { ok: true, _cookie: adminCookie(req) };
   },
 };
+function adminCookie(req) { const t = crypto.randomBytes(24).toString('base64url'); sessions.set(t, Date.now() + 30 * 864e5); return `sps=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`; }
+function removeMember(m) { store.members = store.members.filter(x => x !== m); save(); (m.photos || []).forEach(dropFile); }
 const jpeg = async req => { const b = await raw(req, 12e6); if (b.length < 100 || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) throw new Bad('jpeg-only', 415); return b; };
 const dropFile = src => src && fs.rmSync(path.join(UP, path.basename(src)), { force: true });
 const admin = {
@@ -139,7 +217,7 @@ const admin = {
     fs.writeFileSync(path.join(UP, n + '.jpg'), buf); store.swaps[slot] = { src: `/uploads/${n}.jpg`, w, h, by: text(q.get('by'), 120) }; save(); dropFile(old); return { ok: true, photo: store.swaps[slot] };
   },
   'POST /api/admin/site-photo/reset': async req => { const b = await body(req); if (!slotOf.has(b.slot)) throw new Bad('invalid:slot'); const old = store.swaps[b.slot]?.src; delete store.swaps[b.slot]; save(); dropFile(old); return { ok: true }; },
-  'GET /api/admin': () => ({ requests: [...store.requests].reverse(), signups: [...store.signups].reverse(), events: store.events, swaps: store.swaps, eye: eyeList(), ui: store.ui || 'v1', photos: [...store.photos].reverse().map(pubPhoto) }),
+  'GET /api/admin': () => ({ members: store.members.map(m => ({ ...meView(m), at: m.at })).reverse(), requests: store.requests.map(r => ({ ...r, models: chosen(r) })).reverse(), signups: [...store.signups].reverse(), events: store.events, swaps: store.swaps, eye: eyeList(), ui: store.ui || 'v1', photos: [...store.photos].reverse().map(pubPhoto) }),
   'POST /api/admin/ui': async req => { const b = await body(req); if (!['v1', 'v2'].includes(b.ui)) throw new Bad('invalid:ui'); store.ui = b.ui; save(); return { ok: true, ui: store.ui }; },
   // the whole list, in order; { reset: true } goes back to the original photos
   'POST /api/admin/eye': async req => {
@@ -154,6 +232,8 @@ const admin = {
     const buf = await jpeg(req), list = eyeList().map(({ ref, x, y, z }) => ({ ref, x, y, z })); if (list.length >= 40) throw new Bad('too-many');
     const n = id(); fs.writeFileSync(path.join(UP, n + '.jpg'), buf); setEye([{ ref: 'eye-' + n, x: .5, y: .4, z: 1 }, ...list]); return { ok: true, eye: eyeList() };
   },
+  'POST /api/admin/members/delete': async req => { const b = await body(req), m = store.members.find(x => x.id === b.id); if (!m) throw new Bad('not-found', 404); removeMember(m); return { ok: true }; },
+  'POST /api/admin/members/password': async req => { const b = await body(req), m = store.members.find(x => x.id === b.id); if (!m) throw new Bad('not-found', 404); const pw = crypto.randomInt(1e7, 1e8).toString(); setPw(m, pw); save(); return { ok: true, password: pw }; },
   'POST /api/admin/logout': req => { sessions.delete(cookie(req)); return { ok: true }; },
   'POST /api/admin/status': async req => {
     const b = await body(req), r = (b.kind === 'signup' ? store.signups : store.requests).find(x => x.id === b.id); if (!r) throw new Bad('not-found', 404);
@@ -164,7 +244,8 @@ const admin = {
   'POST /api/admin/events': async req => {
     const b = await body(req), t = text(b.title, 90, 'title', true); if (!['pro', 'friends'].includes(b.kind)) throw new Bad('invalid:kind');
     if (!b.venue) throw new Bad('missing:venue'); if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time || '')) throw new Bad('invalid:time');
-    store.events.push({ id: id(), ...(b.weekly ? { weekly: true } : {}), ...(b.addr ? { addr: text(b.addr, 160) } : {}), kind: b.kind, venue: venue(b.venue), date: day(b.date, 'date'), time: b.time, places: int(b.places, 1, 200, 'places'), en: t, vi: text(b.titleVi, 90) || t }); save(); return { ok: true };
+    const e = { id: id(), ...(b.weekly ? { weekly: true } : {}), ...(b.addr ? { addr: text(b.addr, 160) } : {}), kind: b.kind, venue: venue(b.venue), date: day(b.date, 'date'), time: b.time, places: int(b.places, 1, 200, 'places'), en: t, vi: text(b.titleVi, 90) || t };
+    const first = datesOf(e)[0]; if (first <= vnDay(3)) e.told = [first]; store.events.push(e); return { ok: true, told: tellEvent(e, first) };
   },
   'POST /api/admin/events/delete': async req => { const b = await body(req); if (store.signups.some(s => s.event === b.id && s.status !== 'cancelled' && (s.date || vnDay()) >= vnDay())) throw new Bad('has-signups', 409); store.events = store.events.filter(e => e.id !== b.id); save(); return { ok: true }; },
   // Raw JPEG body, details in the query. The phone shrinks the picture first, which also drops its GPS data.
@@ -186,7 +267,7 @@ function page(req, res, p) {
   const html = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace('content="/photos/l/A41.jpg"', `content="${SITE_URL}${pic}"`).replace('og:title" content="Saigon Photo Shoot"', `og:title" content="${title}"`);
   res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache' }); res.end(req.method === 'HEAD' ? undefined : html);
 }
-const PAGES = /^\/(venues|events|organise|shoots|shoots\/[\w-]+|people\/[\w-]+|credits)?$/;
+const PAGES = /^\/(venues|events|organise|shoots|account|model-shoot|shoots\/[\w-]+|people\/[\w-]+|credits)?$/;
 function send(req, res, file, code = 200) {
   fs.stat(file, (e, st) => {
     if (e || !st.isFile()) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
@@ -220,3 +301,5 @@ http.createServer(async (req, res) => {
   const file = path.normalize(path.join(PUB, p)); if (!file.startsWith(PUB + path.sep)) { res.writeHead(403); return res.end(); }
   send(req, res, file);
 }).listen(PORT, HOST, () => console.log(`Saigon Photo Shoot on http://${HOST}:${PORT}`));
+// the two copies of a deploy look at different moments, so a date is recalled once
+const REMIND = +process.env.REMIND_MS || 18e5; setTimeout(() => { remind(); setInterval(remind, REMIND); }, process.env.REMIND_MS ? REMIND : 6e4 + PORT % 10 * 6e4);

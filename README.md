@@ -21,6 +21,8 @@ The assistant column describes typical behaviour, not a measured test.
 - **Two kinds of event**: professional shoots (photographers and models) and friends' shoots (we find the photographers).
 - **Price**: 300,000 ₫ per person, plus 100,000 ₫ to rent a dress.
 - **The eye**: a camera shutter, drawn as an eye, that closes on one photo and opens on the next, in the header and on the home page.
+- **Members**: models and photographers create an account (phone or email, password, 3 photos, Instagram). Every new event is announced to them, with a reminder three days before each date, in their account and as a phone alert if they turned alerts on. No email or Zalo is sent.
+- **Model photoshoot** (`/model-shoot`): a signed-in photographer chooses models from their photos. Each one gets an invitation and answers yes or no; the photographer and the organiser see the answer. Models' photos are shown to signed-in photographers only, never their phone or email.
 - **My last shoot**: a self-scrolling carousel that credits the place, photographer and models. Demo entries have blurred names; each real shoot takes the place of one.
 - **Organiser's page** (`/admin`): requests, sign-ups, events, photo upload from a phone, replacing any picture on the website, choosing the photos inside the eye, and choosing the home design (V1 with the big eye, V2 without).
 
@@ -42,6 +44,7 @@ Business model options are in [docs/PLAN.md](docs/PLAN.md).
 - `public/app.js`, `public/style.css`: the pages and all texts in both languages.
 - `public/admin.html`: the organiser's page.
 - `public/eye.mjs`: the eye and its shutter. Preview a home design with `/?ui=v1` or `/?ui=v2`.
+- `public/sw.js`: phone alerts (Web Push, no outside account). The keys are made on first start in `data/push-key.json` and `data/member-secret.txt`: keep them in the backup, or members must turn alerts on and sign in again.
 - `public/slots.mjs`: every picture spot on the site. The admin's replacements are kept in `data/`, so a deploy never overwrites them.
 - `public/data/venues.json`: the venues. `public/data/photos.json`: photo credits.
 - `data/`: requests, sign-ups, uploaded photos and the password. Never committed. Back it up.
