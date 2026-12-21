@@ -39,13 +39,13 @@ export const eye = (id, ui) => ui === 'v3' ? colour(id) : `<svg class="eye" view
 ${[0, 1, 2, 3, 4, 5].map(i => { const a = (i * 60 + 232) * D2R, x = Math.cos(a), y = -Math.sin(a); return `<linearGradient id="${id}b${i}" gradientUnits="userSpaceOnUse" x1="${(x * 90).toFixed()}" y1="${(y * 90).toFixed()}" x2="${(x * R).toFixed()}" y2="${(y * R).toFixed()}"><stop stop-color="${i % 2 ? '#e2a83f' : '#f3c86c'}"/><stop offset=".5" stop-color="#c98d2d"/><stop offset="1" stop-color="#6b3f0c"/></linearGradient>`; }).join('')}
 <radialGradient id="${id}l" cx=".3" cy=".26" r=".75"><stop stop-color="#fff" stop-opacity=".6"/><stop offset=".12" stop-color="#d8a6ff" stop-opacity=".3"/><stop offset=".34" stop-color="#8a5cff" stop-opacity="0"/><stop offset=".8" stop-opacity="0"/><stop offset="1" stop-opacity=".45"/></radialGradient>
 <clipPath id="${id}c"><circle r="${HOLE + 14}"/></clipPath><clipPath id="${id}r"><circle r="${R}"/></clipPath></defs>
-<path fill="#0b0805" fill-opacity=".86" d="M100 368C350 340 480 92 780 92c220 3 400 138 530 233l-60 50C1080 430 1000 655 720 655 520 610 400 480 188 402Z"/>
+<path fill="#0b0805" fill-opacity=".86" d="M100 368C340 340 470 80 780 80c220 3 400 150 530 245l-60 50C1080 430 1000 655 720 655 520 610 400 480 188 402Z"/>
 <g transform="translate(${CX} ${CY})"><circle r="${R + 5}" fill="#080603"/><g clip-path="url(#${id}c)"><image preserveAspectRatio="none"/></g><circle r="${HOLE + 8}" fill="url(#${id}l)"/>
 <g clip-path="url(#${id}r)">${blades(0).map(([a, b], i) => `<path class="bl" d="${a}" fill="url(#${id}b${i})" stroke="#0b0703" stroke-width="13" stroke-linejoin="round"/><path class="hl" d="${b}" fill="none" stroke="#ffe7a6" stroke-width="4"/>`).join('')}</g>
 <circle r="${R}" fill="none" stroke="#e0a648" stroke-width="5"/></g>
-<path fill="url(#${id}k)" d="M22 370C240 360 300 245 420 170 520 110 640 66 780 68c180 2 370 112 530 257C1150 200 970 95 780 92 620 92 530 160 480 200 380 290 300 385 22 370Z"/>
-<path fill="url(#${id}s)" d="M22 370C150 340 250 190 340 130 450 50 590 20 720 20c240 0 410 110 590 305C1150 180 960 70 780 68 640 66 520 110 420 170 300 245 240 360 22 370Z"/>
-<path class="gl" fill="url(#${id}g)" d="M188 402C300 400 350 440 420 500c50 45 100 80 158 92-78 13-148-12-188-57C330 470 280 420 188 402ZM605 655C760 665 900 610 990 520c90-90 160-170 403-150C1250 365 1170 440 1090 520 980 630 800 700 605 655Z"/></svg>`;
+<path fill="url(#${id}k)" d="M22 370C240 360 300 245 420 170 520 110 640 66 780 68c180 2 370 112 530 257C1150 190 965 82 780 80 630 79 525 135 450 185 340 267 270 372 22 370Z"/>
+<path fill="url(#${id}s)" d="M22 370C195 350 275 217.5 380 150 485 80 615 43 750 44 960 45 1140 155 1310 325 1150 180 960 70 780 68 640 66 520 110 420 170 300 245 240 360 22 370Z"/>
+<path class="gl" fill="url(#${id}g)" d="M188 402C300 400 350 440 420 500c50 45 100 80 158 92C510 592.5 450 562.5 405 517.5 340 455 290 410 188 402ZM605 655C760 665 900 610 990 520c90-90 160-170 403-150C1200 357.5 1125 435 1040 520 940 620 780 682.5 605 655Z"/></svg>`;
 
 const v3 = () => !!document.querySelector('.eye.w'), full = () => v3() ? WIDE : 1;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -73,12 +73,12 @@ const slide = (to, ms) => new Promise(done => { const from = open, t0 = performa
 // Call after the page is redrawn: puts the current photo and opening back.
 export const paint = () => { picture(); shutter(open); if (big()) { if (back) backdrop(true); else if (now) loadBack(now.it).then(b => { if (b && !back) { back = b; backdrop(); } }); } };
 export const photosAre = l => { if (l.length) list = l; };
-export async function start(photos, isMoving) {
+export async function start(photos, isMoving, onShut = () => {}) {
   list = photos; moving = isMoving; if (!list.length) return;
   for (let first = true; ; first = false) {
     if (!first) { await wait(big() ? 5000 : 3600); if (!moving() || document.hidden || list.length < 2) continue; }
     const it = list[at++ % list.length]; let next, behind; try { [next, behind] = await Promise.all([load(it), loadBack(it)]); } catch { if (first) { await wait(500); } continue; }
-    if (!first) { await slide(0, 380); await wait(70); }
+    if (!first) { await slide(0, 380); onShut(); await wait(70); }
     now = next; picture(); back = big() ? behind || back : null; if (behind) backdrop(); if (moving()) await slide(full(), 560); else shutter(full());
   }
 }

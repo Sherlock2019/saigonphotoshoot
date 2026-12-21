@@ -1,4 +1,5 @@
 import { PEOPLE, SHOOTS, STYLE, HOME } from '/slots.mjs';
+import { shutterSound } from '/sound.mjs';
 import { quote, seat, crewRole, crewFee, perPhotographer, perFriend } from '/price.mjs';
 import { eye, paint, start, photosAre } from '/eye.mjs';
 // Saigon Photo Shoot: pages, languages, map, forms.
@@ -10,13 +11,13 @@ let L10 = ['en', 'vi'].includes(q.get('lang')) ? q.get('lang') : mem.get('lang')
 
 const T = {
   shoots: ['Shoots', 'Bộ ảnh'], events: ['Events', 'Sự kiện'], venues: ['Venues', 'Địa điểm'], organise: ['Organise friendly shooting', 'Đặt buổi chụp bạn bè'],
-  hero: ['We bring photographers, models and groups of friends together in the most beautiful places in Ho Chi Minh City.', 'Chúng tôi kết nối nhiếp ảnh gia, người mẫu và hội bạn thân tại những nơi đẹp nhất Thành phố Hồ Chí Minh.'],
-  next: ['See the next events', 'Xem sự kiện sắp tới'], last: ['My last shoot', 'Buổi chụp gần đây'], lastP: ['Everyone who made the picture is named. Share it and take the credit.', 'Ai góp phần làm nên bức ảnh đều được ghi tên. Hãy chia sẻ để mọi người biết đến bạn.'],
-  place: ['Place', 'Địa điểm'], model: ['Model', 'Người mẫu'], photographer: ['Photographer', 'Nhiếp ảnh gia'], sample: ['Sample', 'Minh họa'], demo: ['Demo', 'Demo'], pvBar: ['Preview of {p}. Visitors see {u}.', 'Bản xem trước {p}. Khách đang thấy {u}.'], pvSame: ['Preview of {p}, the version visitors see.', 'Bản xem trước {p}, bản khách đang thấy.'], pvLive: ['See the live site', 'Xem trang thật'], pause: ['Pause the moving pictures', 'Dừng ảnh chuyển động'], play: ['Play the moving pictures', 'Chạy ảnh chuyển động'],
+  hero: ['We bring beauty, fun and joy to photographers, models and groups of friends, together in the most beautiful places in Ho Chi Minh City.', 'Chúng tôi mang cái đẹp, niềm vui và tiếng cười đến nhiếp ảnh gia, người mẫu và hội bạn thân, cùng nhau tại những nơi đẹp nhất Thành phố Hồ Chí Minh.'],
+  next: ['Upcoming events', 'Sự kiện sắp tới'], last: ['My last shoot', 'Buổi chụp gần đây'], lastP: ['Everyone who made the picture is named. Share it and take the credit.', 'Ai góp phần làm nên bức ảnh đều được ghi tên. Hãy chia sẻ để mọi người biết đến bạn.'],
+  place: ['Place', 'Địa điểm'], model: ['Model', 'Người mẫu'], photographer: ['Photographer', 'Nhiếp ảnh gia'], sample: ['Sample', 'Minh họa'], demo: ['Demo', 'Demo'], pvBar: ['Preview of {p}. Visitors see {u}.', 'Bản xem trước {p}. Khách đang thấy {u}.'], pvSame: ['Preview of {p}, the version visitors see.', 'Bản xem trước {p}, bản khách đang thấy.'], pvLive: ['See the live site', 'Xem trang thật'], pause: ['Pause the moving pictures', 'Dừng ảnh chuyển động'], play: ['Play the moving pictures', 'Chạy ảnh chuyển động'], sndOn: ['Turn on the shutter sound', 'Bật tiếng màn trập'], sndOff: ['Turn off the shutter sound', 'Tắt tiếng màn trập'],
   fb: ['Share on Facebook', 'Chia sẻ Facebook'], copy: ['Copy link', 'Sao chép liên kết'], copied: ['Link copied. Paste it in Instagram or Zalo.', 'Đã sao chép. Dán vào Instagram hoặc Zalo.'], story: ['See the full shoot', 'Xem cả bộ ảnh'],
   pro: ['Professional shoots', 'Buổi chụp chuyên nghiệp'], proP: ['Photographers and models meet around one theme and one venue. Everyone leaves with portfolio pictures.', 'Nhiếp ảnh gia và người mẫu gặp nhau quanh một chủ đề, một địa điểm. Ai cũng có ảnh cho portfolio.'],
   fri: ['Friends’ shoots', 'Buổi chụp cùng hội bạn'], friP: ['You bring your friends. We find the photographers, the place and the dresses.', 'Bạn rủ bạn bè. Chúng tôi lo nhiếp ảnh gia, địa điểm và trang phục.'],
-  up: ['Next events', 'Sự kiện sắp tới'], upP: ['{p} per person. Áo dài rental adds {d}.', '{p} mỗi người. Thuê áo dài thêm {d}.'], left: ['{n} places left', 'Còn {n} chỗ'], full: ['Full', 'Hết chỗ'], join: ['Join', 'Tham gia'], none: ['No event is planned yet. Ask us to organise yours.', 'Chưa có sự kiện nào. Hãy để chúng tôi tổ chức cho bạn.'],
+  up: ['Upcoming events', 'Sự kiện sắp tới'], upP: ['{p} per person. Áo dài rental adds {d}.', '{p} mỗi người. Thuê áo dài thêm {d}.'], left: ['{n} places left', 'Còn {n} chỗ'], full: ['Full', 'Hết chỗ'], join: ['Join', 'Tham gia'], none: ['No event is planned yet. Ask us to organise yours.', 'Chưa có sự kiện nào. Hãy để chúng tôi tổ chức cho bạn.'],
   themes: ['Pick a mood', 'Chọn phong cách'], themesP: ['Start from a theme and we suggest the place.', 'Bắt đầu từ chủ đề, chúng tôi gợi ý địa điểm.'],
   port: ['Portfolio', 'Bộ sưu tập'], all: ['All', 'Tất cả'], aodai: ['Áo dài', 'Áo dài'], cafe: ['Café', 'Cà phê'], city: ['City', 'Thành phố'], portrait: ['Portrait', 'Chân dung'],
   vT: ['Where to shoot', 'Chụp ở đâu'], vP: ['Cafés first, then everything else the city offers.', 'Quán cà phê trước, rồi đến mọi góc đẹp của thành phố.'], loc: ['Shooting locations in Ho Chi Minh City', 'Địa điểm chụp tại TP. Hồ Chí Minh'], find: ['Search by name or street', 'Tìm theo tên hoặc đường'], nov: ['No place matches. Try another type or clear the search.', 'Không tìm thấy. Hãy đổi loại hoặc xóa từ khóa.'],
@@ -81,6 +82,14 @@ const ui = () => PREVIEW || SITE.ui;
 const previewBar = () => { $('.pvb')?.remove(); if (PREVIEW && self === top) document.body.insertAdjacentHTML('beforeend', `<div class="pvb" role="status"><span>${t(PREVIEW === SITE.ui ? 'pvSame' : 'pvBar', { p: PREVIEW.toUpperCase(), u: SITE.ui.toUpperCase() })}</span><a class="btn" href="/" data-live>${t('pvLive')}</a></div>`); };
 let still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const motionBtn = () => `<button class="mv" data-move aria-label="${t(still ? 'play' : 'pause')}">${ICO[still ? 'play' : 'pause']}</button>`;
+// Shutter sound on the home page. Browsers keep a page silent until the visitor's first click or key.
+let ac = null, was = false, quiet = mem.get('quiet') === '1';
+const heard = () => ac?.state === 'running' && !quiet;
+const sndBtn = () => `<button class="mv snd" data-snd aria-label="${t(heard() ? 'sndOff' : 'sndOn')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/>${heard() ? '<path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/>' : '<path d="m16 9.500 5 5m0-5-5 5"/>'}</svg></button>`;
+const drawSnd = () => { const b = $('.snd'); if (b) { const f = document.activeElement === b; b.outerHTML = sndBtn(); if (f) $('.snd').focus({ preventScroll: true }); } };
+const snap = () => { if (heard() && location.pathname === '/' && !document.hidden) shutterSound(ac); };
+const wake = () => { was = ac?.state === 'running'; if (was) return; try { ac ||= new AudioContext(); ac.resume().then(drawSnd, () => {}); } catch {} };
+addEventListener('click', wake, true); addEventListener('keydown', wake, true);
 const lastHd = () => `<div class="hd"><div><h2>${t('last')}</h2><p>${t('lastP')}</p></div><div class="arrows">${motionBtn()}<button data-go="-1" aria-label="←">←</button><button data-go="1" aria-label="→">→</button></div></div>`;
 const steps = [...P.tiers].reverse(), num = n => n.toLocaleString('en-US'), dmy = d => d.split('-').reverse().join('/');
 const tierTable = () => `<p>${t('tMore')}</p><table class="ptab"><caption>${t('tEach')}</caption><thead><tr><th>${t('tPh')}</th>${[1, 2, 3].map(m => `<th>${t('tMo', { n: m })}</th>`).join('')}</tr></thead><tbody>${steps.map(([k], i) => { const end = steps[i + 1]?.[0] - 1; return `<tr data-tier="${k}"><th>${!end ? k + '+' : end > k ? k + '–' + end : k}</th>${[1, 2, 3].map(m => `<td data-m="${m}">${num(perPhotographer(k, m))}${(end || k) > P.perModel * m ? '*' : ''}</td>`).join('')}</tr>`; }).join('')}</tbody></table>`;
@@ -95,7 +104,7 @@ function wall(f = 'all') {
   return `<div class="hd"><h2>${t('port')}</h2><div class="tabs">${['all', 'aodai', 'cafe', 'city', 'portrait'].map(x => `<button data-st="${x}" aria-pressed="${x === f}">${t(x)} <small>${n(x)}</small></button>`).join('')}</div></div><div class="wall">${items.filter(i => f === 'all' || i.st === f).map(i => `<button data-big="${esc(i.big)}" data-k="${i.k || ''}" data-slot="${i.slot || ''}" data-by="${esc(i.by || '')}" aria-label="${esc(i.alt || t('photo'))}"><img src="${esc(i.src)}" alt="" loading="lazy"></button>`).join('')}</div>`;
 }
 const pages = {
-  home: () => ['', `<div class="hero ${ui()}"><img src="${big('home-main', HOME['home-main'].k)}" alt="" fetchpriority="high">${ui() !== 'v2' ? '<div class="bg" aria-hidden="true"></div>' : ''}<div class="in">${ui() === 'v2' ? '' : `<div class="big">${eye('h', ui())}${motionBtn()}</div>`}<h1>Saigon<br>Photo Shoot</h1><p>${t('hero')}</p><span class="acts"><a class="btn" href="/organise">${ICO.cal}${t('organise')}</a><a class="btn ghost" href="/events">${ICO.pic}${t('next')}</a></span><span class="acts a2"><a class="btn ghost" href="/model-shoot">${ICO.who}${t('ms')}</a></span></div></div>
+  home: () => ['', `<div class="hero ${ui()}"><img src="${big('home-main', HOME['home-main'].k)}" alt="" fetchpriority="high">${ui() !== 'v2' ? '<div class="bg" aria-hidden="true"></div>' : ''}${sndBtn()}<div class="in">${ui() === 'v2' ? '' : `<div class="big">${eye('h', ui())}${motionBtn()}</div>`}<h1>Saigon<br>Photo Shoot</h1><p>${t('hero')}</p><span class="acts"><a class="btn" href="/organise">${ICO.cal}${t('organise')}</a><a class="btn ghost" href="/events">${ICO.pic}${t('next')}</a></span><span class="acts a2"><a class="btn ghost" href="/model-shoot">${ICO.who}${t('ms')}</a></span></div></div>
 <section class="b last">${lastHd()}${reel()}</section>
 <section class="b"><div class="hd"><h2>${t('up')}</h2><p>${upP()}</p></div>${evList(3)}</section>
 <div class="two"><article><img src="${big('home-pro', HOME['home-pro'].k)}" alt="" loading="lazy"><div><h2>${t('pro')}</h2><p>${t('proP')}</p><a class="btn ghost" href="/events">${t('next')}</a></div></article><article><img src="${big('home-friends', HOME['home-friends'].k)}" alt="" loading="lazy"><div><h2>${t('fri')}</h2><p>${t('friP')}</p><a class="btn" href="/organise">${t('organise')}</a></div></article></div>
@@ -317,6 +326,7 @@ document.addEventListener('click', async e => {
       else if ('out' in x.dataset || confirm(t('delQ'))) { await post('out' in x.dataset ? '/api/member-logout' : '/api/me/delete', {}); ME = null; picked.clear(); accMode = 'log'; render(); }
     } catch (z) { toast(z.message || t('net')); } return;
   }
+  if (c('[data-snd]')) { quiet = was && !quiet; mem.set('quiet', quiet ? '1' : ''); await ac?.resume(); drawSnd(); return snap(); }
   if (c('[data-move]')) { still = !still; const h = document.activeElement?.closest('.big') ? '.big .mv' : '.arrows .mv'; document.querySelectorAll('[data-move]').forEach(b => b.outerHTML = motionBtn()); return $(h)?.focus({ preventScroll: true }); }
   if ((x = c('[data-st]'))) { $('#port').innerHTML = wall(x.dataset.st); return $(`[data-st=${x.dataset.st}]`).focus(); }
   if ((x = c('[data-big]'))) return modal(`<img src="${esc(x.dataset.big)}" alt=""><div class="bd">${x.dataset.k ? creditOf(x.dataset.slot, x.dataset.k) : `<span class="pc">${esc(x.dataset.by)}</span>`}</div>`, 'pic');
@@ -327,7 +337,7 @@ document.addEventListener('click', async e => {
   if ((x = c('a[href^="/"]')) && !x.target && !e.ctrlKey && !e.metaKey && !e.shiftKey && x.getAttribute('href') !== '/admin') { e.preventDefault(); $('#dlg').close(); go(x.getAttribute('href')); }
 });
 render();
-start(SITE.eye || [], () => !still);
+start(SITE.eye || [], () => !still, snap);
 // A page left open follows the admin's changes: design, photos, events. Never while someone fills in a form.
 let last = JSON.stringify(SITE), asking = false;
 async function refresh() {
