@@ -212,7 +212,7 @@ const api = {
     if (b.models !== undefined && (!Array.isArray(b.models) || b.models.length > 20)) throw new Bad('invalid:models');
     if (b.models?.length) { const ids = [...new Set(b.models.map(String))], ms = ids.map(i => store.members.find(x => x.id === i && x.role === 'model')); if (ms.some(x => !x)) throw new Bad('invalid:models'); r.models = ids.map(i => ({ id: i, answer: '' })); store.requests.push(r); tell(ms, vi => ({ title: vi ? `${r.name} muốn chụp cùng bạn` : `${r.name} would like to shoot with you`, body: `${dmy(r.date)}${r.venue || r.other ? ', ' + (placeOf(r.venue, vi) || r.other) : ''}. ${vi ? 'Bạn có rảnh không?' : 'Are you free?'}`, url: '/account' })); }
     else { store.requests.push(r); save(); }
-    owner(`New request from ${r.name}: ${dmy(r.date)}`, `${model ? 'Model shoot' : 'Friendly shooting'}, ${r.people} people, ${r.photographers} photographer(s)${r.nModels ? `, ${r.nModels} model(s)` : ''}. ${money(r.price)}. ${r.contact}\n${r.note}`);
+    owner(`New request from ${r.name}: ${dmy(r.date)}`, `${model ? 'Model shoot' : 'Friendly shooting'}, ${r.people} people, ${r.photographers} photographer(s)${r.nModels ? `, ${r.nModels} model(s)` : ''}. ${money(r.price)}. ${r.contact}\nPlace: ${r.venue ? placeOf(r.venue) : r.other || 'to advise'}\n${r.note}`);
     return { ok: true, id: r.id, price: r.price, key: r.key, payBy: payBy(r) };
   },
   'POST /api/register': async (req, ip) => {

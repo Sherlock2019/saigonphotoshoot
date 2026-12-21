@@ -20,6 +20,9 @@ try {
   for (const [n, o, p] of [['2 friends', { people: 2 }, 1000000], ['3 friends', { people: 3 }, 1200000], ['6 friends', { people: 6 }, 1800000], ['7 friends', { people: 7 }, 1750000], ['10 friends', { people: 10 }, 2500000], ['1 person is too few', { people: 1 }, 400], ['friends, 2 photographers', { photographers: 2 }, 1500000], ['3 photographers, 1 model', { ...M, photographers: 3 }, 1200000], ['4 photographers, 1 model', { ...M, photographers: 4, nModels: 1 }, 1200000], ['4 photographers, 2 models', { ...M, photographers: 4, nModels: 2 }, 2000000], ['3 photographers, 2 models', { ...M, photographers: 3, nModels: 2 }, 1800000], ['5 photographers, 1 model, 1 dress', { ...M, photographers: 5, dresses: 1 }, 1500000], ['6 photographers', { ...M, photographers: 6 }, 1680000], ['7 who all agree', { ...M, photographers: 7, moreOk: true }, 1820000], ['7 for one model without agreement', { ...M, photographers: 7 }, 400], ['7 for two models', { ...M, photographers: 7, nModels: 2 }, 3220000], ['2 photographers are too few', { ...M, photographers: 2 }, 400]]) { const c = await cost(o); is('price: ' + n, c === p); }
   await (async () => { const f = path.join(dir, 'store.json'), s = JSON.parse(fs.readFileSync(f)); s.requests = s.requests.slice(0, 2); fs.writeFileSync(f, JSON.stringify(s, null, 1)); })(); // keep the counts below simple
   is('price from the browser is ignored', (await (await post('/api/requests', { ...R, price: 1 })).json()).price === 1200000);
+  { const J = await (await fetch(B + '/data/venues.json')).json(); is('every venue has a known district and type', J.venues.every(v => v.d?.length && v.d.every(d => J.districts.some(x => x.id === d)) && J.types.some(y => y.id === v.type)));
+    is('Vinhomes and boats listed', ['vinhomes', 'princess', 'bennghe'].every(i => J.venues.some(v => v.id === i)));
+    const a = await (await post('/api/requests', { ...R, venue: '', other: '12 Đường số 5, Quận 7' })).json(), k = await (await fetch(B + '/api/booking?k=' + a.key)).json(); is('own address kept on the booking', k.other === '12 Đường số 5, Quận 7' && !k.venue, JSON.stringify(k).slice(0, 200)); }
   for (const [n, o] of [['more dresses than people', { dresses: 5 }], ['zero people', { people: 0 }], ['past date', { date: '2020-01-01' }], ['unknown venue', { venue: 'x' }], ['no contact', { contact: ' ' }]]) is(n, (await post('/api/requests', { ...R, ...o })).status === 400);
   const site = await (await fetch(B + '/api/site')).json();
   is('events are public', site.events.length === 4); is('requests are not public', !JSON.stringify(site).includes('Lan'));
@@ -33,7 +36,7 @@ try {
   is('wrong username', (await post('/api/login', { user: 'x', password: 'test-only' })).status === 401);
   is('password alone is refused', (await post('/api/login', { password: 'test-only' })).status === 401);
   const cookie = (await post('/api/login', { user: 'admin', password: 'test-only' })).headers.get('set-cookie').split(';')[0], H = { cookie };
-  const a = await (await fetch(B + '/api/admin', { headers: H })).json(); is('admin sees requests', a.requests.length === 3 && a.requests[0].contact === '0900');
+  const a = await (await fetch(B + '/api/admin', { headers: H })).json(); is('admin sees requests', a.requests.length === 4 && a.requests[0].contact === '0900');
   await post('/api/admin/status', { kind: 'request', id: a.requests[0].id, status: 'quoted', price: 2000000 }, H);
   is('admin changes the price', (await (await fetch(B + '/api/admin', { headers: H })).json()).requests[0].price === 2000000);
   is('event with sign-ups is kept', (await post('/api/admin/events/delete', { id: ev.id }, H)).status === 409);
@@ -49,7 +52,7 @@ try {
   const mj = await (await post('/api/signups', { event: w1.id, date: first, role: 'model', dress: true, name: 'Paid', contact: '1' })).json(); is('a model joins free, even when full', mj.price === 0);
   const sal = async () => (await (await fetch(B + '/api/admin', { headers: H })).json()).sales, s1a = (await sal()).find(r => r.event === w1.id && r.date === first); is('sales of an event', s1a.paid === 300000 && s1a.cost === 500000 && s1a.keep === -200000 && s1a.crewJoined === 1);
   await post('/api/admin/events/crew', { id: w1.id, crew: 2 }, H); const wj = await (await post('/api/signups', { event: w1.id, date: w1.dates[2].date, role: 'photographer', name: 'Two', contact: '1' })).json(); is('two models: 500,000 per photographer', wj.price === 500000 && (await sal()).find(r => r.event === w1.id && r.date === w1.dates[2].date).cost === 1000000);
-  const rs = (await sal()).filter(r => r.request); is('sales of private requests', rs.length === 3 && rs.every(r => r.kind === 'friends' && r.cost === 300000 && r.keep === r.paid - 300000)); is('sales not public', !(await (await fetch(B + '/api/site')).text()).includes('"sales"'));
+  const rs = (await sal()).filter(r => r.request); is('sales of private requests', rs.length === 4 && rs.every(r => r.kind === 'friends' && r.cost === 300000 && r.keep === r.paid - 300000)); is('sales not public', !(await (await fetch(B + '/api/site')).text()).includes('"sales"'));
   // step-down price, too few photographers, payment day, last-minute places
   const dayIn = n => new Date(Date.now() + 7 * 36e5 + n * 864e5).toISOString().slice(0, 10), all = async () => (await fetch(B + '/api/admin', { headers: H })).json();
   const mk = async (n, o = {}) => { await post('/api/admin/events', { title: 'P' + Math.random(), kind: 'pro', venue: 'nham', date: dayIn(n), time: '23:59', places: 20, ...o }, H); return (await all()).events.at(-1); };
@@ -146,7 +149,7 @@ try {
     for (let i = 0; i < 40; i++) { try { await fetch('http://127.0.0.1:4498/api/health'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
     await post('/api/requests', { ...R, name: 'OnFirst' });
     await fetch('http://127.0.0.1:4498/api/requests', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...R, name: 'OnSecond' }) });
-    const n = (await (await fetch(B + '/api/admin', { headers: H })).json()).requests.map(r => r.name); is('two copies lose nothing', n.includes('OnFirst') && n.includes('OnSecond') && n.length === 8);
+    const n = (await (await fetch(B + '/api/admin', { headers: H })).json()).requests.map(r => r.name); is('two copies lose nothing', n.includes('OnFirst') && n.includes('OnSecond') && n.length === 9);
   } finally { two.kill(); }
   // the saved login, as set with set-admin
   const { ADMIN_PASSWORD, ...env } = process.env, own = { ...env, PORT: 4497, HOST: '127.0.0.1', DATA_DIR: dir };
@@ -161,7 +164,7 @@ try {
   // recall three days before, once per date
   const four = spawn(process.execPath, ['server.mjs'], { cwd: import.meta.dirname, env: { ...process.env, MAIL_TEST: '4467', PORT: 4495, HOST: '127.0.0.1', DATA_DIR: dir, ADMIN_PASSWORD: 'x', REMIND_MS: '300', PUSH_TEST: '1' } });
   try { const f = path.join(dir, 'store.json'); await new Promise(r => setTimeout(r, 1200)); { const s = JSON.parse(fs.readFileSync(f)), e = s.events.find(x => !x.sample && x.kind === 'pro'), d = e.weekly ? s.events.find(x => x === e).told?.[0] : e.date, day3 = new Date(Date.now() + 7 * 36e5 + 3 * 864e5).toISOString().slice(0, 10); s.events.push({ id: 'soon', kind: 'pro', venue: 'nham', date: day3, time: '10:00', places: 9, en: 'x', vi: 'x', told: [day3] }); s.signups.push({ id: 'z1', key: 'zkey1', at: new Date().toISOString(), status: 'new', event: 'soon', date: day3, role: 'photographer', name: 'Z', contact: '1', price: 300000, auto: true, crew: 1 }); fs.writeFileSync(f, JSON.stringify(s)); await new Promise(r => setTimeout(r, 800)); is('asked by itself three days before', JSON.parse(fs.readFileSync(f)).signups.find(x => x.id === 'z1').ask?.price === 1200000); } const s1 = JSON.parse(fs.readFileSync(f)), v1 = fs.statSync(f).mtimeMs; await new Promise(r => setTimeout(r, 800)); is('weekly event recalled once', s1.members[0].news.title.startsWith('New event') && s1.events.filter(e => !e.sample && e.told).length > 0 && fs.statSync(f).mtimeMs === v1); } finally { four.kill(); }
-  is('data is saved', JSON.parse(fs.readFileSync(path.join(dir, 'store.json'))).requests.length === 8);
+  is('data is saved', JSON.parse(fs.readFileSync(path.join(dir, 'store.json'))).requests.length === 9);
   const ph = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'public/data/photos.json')));
   is('every photo has a credit', Object.values(ph).every(p => p.lic && p.page && (p.by || /public|cc0/i.test(p.lic))));
 } finally { srv.kill(); phone.close(); fs.rmSync(dir, { recursive: true, force: true }); }

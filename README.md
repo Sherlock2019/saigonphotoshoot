@@ -17,7 +17,7 @@ The assistant column describes typical behaviour, not a measured test.
 
 ## WHAT
 
-- **Website** in Vietnamese and English: shoots, events, venues, booking request.
+- **Website** in Vietnamese and English: shoots, events, venues, booking request. Venues are sorted by district and type; customers can also type their own address.
 - **Two kinds of event**: professional shoots (photographers and models) and friends' shoots (we find the photographers).
 - **Price**: 300,000 ₫ per person, plus 100,000 ₫ to rent a dress.
 - **The eye**: a camera shutter, drawn as an eye, that closes on one photo and opens on the next, in the header and on the home page.
