@@ -3,7 +3,7 @@ export const PRICE = {
   person: 300000, // one place at a public friends' event
   friends: [[7, 250000], [4, 300000], [3, 400000], [2, 500000]], // friendly shooting: from N people, each pays; one photographer included
   friendsMin: 2,
-  extraPhotographer: 300000, // friends' shoot, each photographer after the first, per person
+  extraPhotographer: 100000, // friends' shoot, each photographer after the first, per person
   dress: 100000,
   hours: 3, // a shoot lasts this long; included in the price
   extraHour: 100000, // each further hour, per paying customer, on every kind of event (a special event gets its price from the organiser)
