@@ -97,7 +97,7 @@ const pubPhoto = ({ id, style, venue, caption, model, photographer, last }) => (
 // Photos inside the eye. ref: wall-<picture> (portfolio), photo-<id> (admin's photo), eye-<id> (sent for the eye only)
 function eyePhoto({ ref, x, y, z }) {
   const i = ref.indexOf('-'), kind = ref.slice(0, i), key = ref.slice(i + 1), one = src => ({ ref, x, y, z, src, small: src });
-  if (kind === 'wall' && slotOf.has(ref)) return store.swaps[ref] ? one(store.swaps[ref].src) : { ...one(`/photos/l/${slotOf.get(ref).k}.jpg`), small: `/photos/s/${slotOf.get(ref).k}.jpg` };
+  if (kind === 'wall' && slotOf.has(ref)) return store.swaps[ref] ? one(store.swaps[ref].src) : { ...one(`/photos/l/${slotOf.get(ref).k}.jpg`), small: `/photos/s/${slotOf.get(ref).k}.jpg`, mid: `/photos/m/${slotOf.get(ref).k}.jpg` };
   if (kind === 'photo' && store.photos.some(p => p.id === key)) return one(`/uploads/${key}.jpg`);
   if (kind === 'eye' && /^[0-9a-f]{10}$/.test(key) && fs.existsSync(path.join(UP, key + '.jpg'))) return one(`/uploads/${key}.jpg`);
 }
@@ -218,7 +218,7 @@ const admin = {
   },
   'POST /api/admin/site-photo/reset': async req => { const b = await body(req); if (!slotOf.has(b.slot)) throw new Bad('invalid:slot'); const old = store.swaps[b.slot]?.src; delete store.swaps[b.slot]; save(); dropFile(old); return { ok: true }; },
   'GET /api/admin': () => ({ members: store.members.map(m => ({ ...meView(m), at: m.at })).reverse(), requests: store.requests.map(r => ({ ...r, models: chosen(r) })).reverse(), signups: [...store.signups].reverse(), events: store.events, swaps: store.swaps, eye: eyeList(), ui: store.ui || 'v1', photos: [...store.photos].reverse().map(pubPhoto) }),
-  'POST /api/admin/ui': async req => { const b = await body(req); if (!['v1', 'v2'].includes(b.ui)) throw new Bad('invalid:ui'); store.ui = b.ui; save(); return { ok: true, ui: store.ui }; },
+  'POST /api/admin/ui': async req => { const b = await body(req); if (!['v1', 'v2', 'v3'].includes(b.ui)) throw new Bad('invalid:ui'); store.ui = b.ui; save(); return { ok: true, ui: store.ui }; },
   // the whole list, in order; { reset: true } goes back to the original photos
   'POST /api/admin/eye': async req => {
     const b = await body(req); if (b.reset === true) { setEye(null); return { ok: true, eye: eyeList() }; }

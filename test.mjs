@@ -59,14 +59,14 @@ try {
   is('Facebook picture of a shoot', (await (await fetch(B + '/shoots/red-studio')).text()).includes('/photos/l/A42.jpg"'));
   // photos inside the eye
   const eyes = async () => (await (await fetch(B + '/api/site')).json()).eye, e0 = await eyes(), put = o => post('/api/admin/eye', o, H);
-  is('eye starts with the portfolio', e0.length === 15 && (await Promise.all(e0.flatMap(x => [x.src, x.small]).map(s => fetch(B + s)))).every(r => r.status === 200));
+  is('eye starts with the portfolio', e0.length === 15 && (await Promise.all(e0.flatMap(x => [x.src, x.small, x.mid]).map(s => fetch(B + s)))).every(r => r.status === 200));
   is('eye needs login', (await post('/api/admin/eye', { reset: true })).status === 401 && (await fetch(B + '/api/admin/eye/photo', { method: 'POST', body: jpg })).status === 401);
   const e1 = (await (await fetch(B + '/api/admin/eye/photo', { method: 'POST', headers: H, body: jpg })).json()).eye; is('new eye photo comes first', e1.length === 16 && e1[0].ref.startsWith('eye-') && (await fetch(B + e1[0].src)).status === 200);
   await put({ list: [{ ref: 'wall-A17', x: .2, y: .3, z: 2 }, { ref: e1[0].ref, x: .5, y: .5, z: 1 }] }); const e2 = await eyes(); is('order and centre saved', e2.length === 2 && e2[0].ref === 'wall-A17' && e2[0].x === .2 && e2[0].z === 2);
   for (const [n, list] of [['empty', []], ['unknown photo', [{ ref: 'wall-nope', x: 0, y: 0, z: 1 }]], ['path trick', [{ ref: 'eye-../store', x: 0, y: 0, z: 1 }]], ['bad number', [{ ref: 'wall-A17', x: 9, y: 0, z: 1 }]], ['twice', [e2[0], e2[0]]]]) is('eye refuses ' + n, (await put({ list })).status === 400);
   await put({ reset: true }); is('eye restored, own photo removed', (await eyes()).length === 15 && (await fetch(B + e1[0].src)).status === 404);
   const ui = async () => (await (await fetch(B + '/api/site')).json()).ui; is('home design is V1', await ui() === 'v1'); await post('/api/admin/ui', { ui: 'v2' }, H); is('admin picks V2', await ui() === 'v2');
-  is('unknown design refused', (await post('/api/admin/ui', { ui: 'v9' }, H)).status === 400); is('design needs login', (await post('/api/admin/ui', { ui: 'v1' })).status === 401);
+  await post('/api/admin/ui', { ui: 'v3' }, H); is('admin picks V3', await ui() === 'v3'); is('unknown design refused', (await post('/api/admin/ui', { ui: 'v9' }, H)).status === 400); is('design needs login', (await post('/api/admin/ui', { ui: 'v1' })).status === 401);
   // members
   const J = r => r.json(), reg = o => post('/api/register', { role: 'model', name: 'Mai', contact: '+84 901 234 567', password: 'secret1', adult: true, insta: 'https://www.instagram.com/mai.m/?x=1', ...o }), ck = r => ({ cookie: r.headers.get('set-cookie').split(';')[0] }), get = (u, h = {}) => fetch(B + u, { headers: h });
   const m1 = await reg(), MM = ck(m1), mai = (await J(m1)).me; is('model registers', mai.contact === '0901234567' && mai.insta === 'mai.m' && !JSON.stringify(mai).includes('hash'));
