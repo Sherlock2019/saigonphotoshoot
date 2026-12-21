@@ -205,7 +205,7 @@ const api = {
   'POST /api/requests': async (req, ip) => {
     if (limited('r' + ip, 8, 36e5)) throw new Bad('slow-down', 429);
     const b = await body(req); if (b.website) return { ok: true }; // hidden field only robots fill in
-    const people = int(b.people, 1, 60, 'people'), model = b.kind === 'model', dresses = int(b.dresses || 0, 0, model ? 60 : people, 'dresses'); // on a model shoot the dresses are for the models
+    const model = b.kind === 'model', people = int(b.people, model ? 1 : PRICE.friendsMin, 60, 'people'), dresses = int(b.dresses || 0, 0, model ? 60 : people, 'dresses'); // on a model shoot the dresses are for the models
     const r = { id: id(), at: new Date().toISOString(), status: 'new', ...(model ? { kind: 'model' } : {}), people, dresses, photographers: int(b.photographers, model ? PRICE.proMin : 1, 20, 'photographers'), ...(model ? { nModels: Math.max(int(b.nModels || 1, 1, 20, 'nModels'), Array.isArray(b.models) ? b.models.length : 0) } : {}), date: day(b.date, 'date'), venue: venue(b.venue), theme: text(b.theme, 40), other: text(b.other, 200), name: text(b.name, 80, 'name', true), contact: text(b.contact, 120, 'contact', true), note: text(b.note, 1000), lang: b.lang === 'vi' ? 'vi' : 'en', key: newKey(), price: 0 };
     if (model) { r.people = r.photographers; if (r.photographers > PRICE.perModel * r.nModels) { if (b.moreOk !== true) throw new Bad('crowd'); r.moreOk = true; } } r.price = quote({ kind: r.kind, people: r.people, photographers: r.photographers, models: r.nModels, dresses }).total;
     const m = memberOf(req); if (m) r.member = m.id;

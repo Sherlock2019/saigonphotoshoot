@@ -1,6 +1,8 @@
 // Prices in VND. The server decides with these rules; the forms use the same file to show the total at once.
 export const PRICE = {
-  person: 300000, // friends' shoot, per person, one photographer included
+  person: 300000, // one place at a public friends' event
+  friends: [[7, 250000], [4, 300000], [3, 400000], [2, 500000]], // friendly shooting: from N people, each pays; one photographer included
+  friendsMin: 2,
   extraPhotographer: 300000, // friends' shoot, each photographer after the first
   dress: 100000,
   tiers: [[9, 240000], [7, 260000], [5, 280000], [4, 300000], [3, 400000]], // pro shoot with one model: from N photographers, each pays
@@ -17,9 +19,11 @@ export function perPhotographer(photographers, models) {
   const n = Math.max(1, photographers), k = Math.max(n, PRICE.proMin), each = PRICE.tiers.find(t => k >= t[0])[1] + PRICE.extraModel * (Math.max(1, models) - 1);
   return Math.ceil(each * k / n / 1000) * 1000;
 }
+// what each person pays on a friendly shooting
+export const perFriend = people => (PRICE.friends.find(t => people >= t[0]) || PRICE.friends.at(-1))[1];
 // a private request: lines = [what, how many, unit price]
 export function quote({ kind, people, photographers, models, dresses }) {
-  const lines = kind === 'model' ? [['pro', photographers, perPhotographer(photographers, models)]] : [['people', people, PRICE.person], ['extra', photographers - 1, PRICE.extraPhotographer]];
+  const lines = kind === 'model' ? [['pro', photographers, perPhotographer(photographers, models)]] : [['people', people, perFriend(people)], ['extra', photographers - 1, PRICE.extraPhotographer]];
   lines.push(['dress', dresses, PRICE.dress]);
   const used = lines.filter(l => l[1] > 0);
   return { lines: used, total: used.reduce((a, [, n, u]) => a + n * u, 0) };
