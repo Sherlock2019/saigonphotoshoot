@@ -20,8 +20,9 @@ The assistant column describes typical behaviour, not a measured test.
 - **Website** in Vietnamese and English: shoots, events, venues, booking request.
 - **Two kinds of event**: professional shoots (photographers and models) and friends' shoots (we find the photographers).
 - **Price**: 300,000 ₫ per person, plus 100,000 ₫ to rent a dress.
-- **My last shoot**: a carousel that credits the place, photographer and models.
-- **Organiser's page** (`/admin`): requests, sign-ups, events, photo upload from a phone, and replacing any picture on the website.
+- **The eye**: a camera shutter, drawn as an eye, that closes on one photo and opens on the next, in the header and on the home page.
+- **My last shoot**: a self-scrolling carousel that credits the place, photographer and models. Demo entries have blurred names; each real shoot takes the place of one.
+- **Organiser's page** (`/admin`): requests, sign-ups, events, photo upload from a phone, replacing any picture on the website, choosing the photos inside the eye, and choosing the home design (V1 with the big eye, V2 without).
 
 It is not a payment system: nobody pays online yet. The events, shoots and profiles marked "Sample" are illustrations.
 
@@ -40,6 +41,7 @@ Business model options are in [docs/PLAN.md](docs/PLAN.md).
 - `server.mjs`: Node.js, no dependencies. Prices are decided here (`PRICE`).
 - `public/app.js`, `public/style.css`: the pages and all texts in both languages.
 - `public/admin.html`: the organiser's page.
+- `public/eye.mjs`: the eye and its shutter. Preview a home design with `/?ui=v1` or `/?ui=v2`.
 - `public/slots.mjs`: every picture spot on the site. The admin's replacements are kept in `data/`, so a deploy never overwrites them.
 - `public/data/venues.json`: the venues. `public/data/photos.json`: photo credits.
 - `data/`: requests, sign-ups, uploaded photos and the password. Never committed. Back it up.

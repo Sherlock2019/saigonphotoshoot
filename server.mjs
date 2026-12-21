@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { SHOOTS, slots } from './public/slots.mjs';
+import { SHOOTS, EYE, slots } from './public/slots.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUB = path.join(ROOT, 'public');
@@ -57,7 +57,10 @@ let password = process.env.ADMIN_PASSWORD;
 if (!password) { if (!fs.existsSync(PWF)) fs.writeFileSync(PWF, crypto.randomBytes(9).toString('base64url') + '\n', { mode: 0o600 }); password = fs.readFileSync(PWF, 'utf8').trim(); }
 store.swaps ||= {}; // spot -> picture chosen by the admin
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
-function goodLogin(user, pw) {
+// Phones and Caps Lock change capitals: also accept a stray space, inverted capitals or a capital first letter.
+const typed = pw => { const s = String(pw ?? ''), t = s.trim(); return new Set([s, t, t.replace(/\p{L}/gu, c => c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()), t.slice(0, 1).toLowerCase() + t.slice(1)]); };
+const goodLogin = (user, pw) => [...typed(pw)].some(p => checkLogin(user, p));
+function checkLogin(user, pw) {
   const u = String(user ?? '').trim().toLowerCase();
   if (!process.env.ADMIN_PASSWORD && fs.existsSync(ADM)) {
     const a = JSON.parse(fs.readFileSync(ADM, 'utf8')), h = crypto.scryptSync(String(pw ?? ''), a.salt, 32);
@@ -90,8 +93,18 @@ const left = (e, date) => Math.max(0, e.places - store.signups.filter(s => s.eve
 const pubEvent = e => { const dates = datesOf(e).map(date => ({ date, left: left(e, date) })), next = dates.find(d => d.left) || dates[0]; return next && { ...e, ...next, dates }; };
 const pubPhoto = ({ id, style, venue, caption, model, photographer, last }) => ({ id, src: `/uploads/${id}.jpg`, style, venue, caption, model, photographer, last });
 
+// Photos inside the eye. ref: wall-<picture> (portfolio), photo-<id> (admin's photo), eye-<id> (sent for the eye only)
+function eyePhoto({ ref, x, y, z }) {
+  const i = ref.indexOf('-'), kind = ref.slice(0, i), key = ref.slice(i + 1), one = src => ({ ref, x, y, z, src, small: src });
+  if (kind === 'wall' && slotOf.has(ref)) return store.swaps[ref] ? one(store.swaps[ref].src) : { ...one(`/photos/l/${slotOf.get(ref).k}.jpg`), small: `/photos/s/${slotOf.get(ref).k}.jpg` };
+  if (kind === 'photo' && store.photos.some(p => p.id === key)) return one(`/uploads/${key}.jpg`);
+  if (kind === 'eye' && /^[0-9a-f]{10}$/.test(key) && fs.existsSync(path.join(UP, key + '.jpg'))) return one(`/uploads/${key}.jpg`);
+}
+const eyeList = () => { const l = (store.eye || []).map(eyePhoto).filter(Boolean); return l.length ? l : EYE.map(eyePhoto); };
+function setEye(list) { const old = store.eye || []; if (list) store.eye = list; else delete store.eye; save(); for (const o of old) if (o.ref.startsWith('eye-') && !list?.some(n => n.ref === o.ref)) dropFile(o.ref.slice(4) + '.jpg'); }
+
 const api = {
-  'GET /api/site': () => ({ price: PRICE, events: store.events.map(pubEvent).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date)), photos: store.photos.map(pubPhoto).reverse(), swaps: store.swaps }),
+  'GET /api/site': () => ({ price: PRICE, events: store.events.map(pubEvent).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date)), photos: store.photos.map(pubPhoto).reverse(), swaps: store.swaps, eye: eyeList(), ui: store.ui || 'v1' }),
   'POST /api/requests': async (req, ip) => {
     if (limited('r' + ip, 8, 36e5)) throw new Bad('slow-down', 429);
     const b = await body(req); if (b.website) return { ok: true }; // hidden field only robots fill in
@@ -112,6 +125,7 @@ const api = {
     if (limited('l' + ip, 8, 9e5) || limited('login-all', 60, 9e5)) throw new Bad('slow-down', 429);
     const b = await body(req);
     if (!goodLogin(b.user, b.password)) throw new Bad('wrong-password', 401);
+    hits.delete('l' + ip);
     const t = crypto.randomBytes(24).toString('base64url'); sessions.set(t, Date.now() + 30 * 864e5);
     return { ok: true, _cookie: `sps=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}` };
   },
@@ -125,7 +139,21 @@ const admin = {
     fs.writeFileSync(path.join(UP, n + '.jpg'), buf); store.swaps[slot] = { src: `/uploads/${n}.jpg`, w, h, by: text(q.get('by'), 120) }; save(); dropFile(old); return { ok: true, photo: store.swaps[slot] };
   },
   'POST /api/admin/site-photo/reset': async req => { const b = await body(req); if (!slotOf.has(b.slot)) throw new Bad('invalid:slot'); const old = store.swaps[b.slot]?.src; delete store.swaps[b.slot]; save(); dropFile(old); return { ok: true }; },
-  'GET /api/admin': () => ({ requests: [...store.requests].reverse(), signups: [...store.signups].reverse(), events: store.events, swaps: store.swaps, photos: [...store.photos].reverse().map(pubPhoto) }),
+  'GET /api/admin': () => ({ requests: [...store.requests].reverse(), signups: [...store.signups].reverse(), events: store.events, swaps: store.swaps, eye: eyeList(), ui: store.ui || 'v1', photos: [...store.photos].reverse().map(pubPhoto) }),
+  'POST /api/admin/ui': async req => { const b = await body(req); if (!['v1', 'v2'].includes(b.ui)) throw new Bad('invalid:ui'); store.ui = b.ui; save(); return { ok: true, ui: store.ui }; },
+  // the whole list, in order; { reset: true } goes back to the original photos
+  'POST /api/admin/eye': async req => {
+    const b = await body(req); if (b.reset === true) { setEye(null); return { ok: true, eye: eyeList() }; }
+    if (!Array.isArray(b.list) || !b.list.length || b.list.length > 40) throw new Bad('invalid:list');
+    const n = (v, min, max) => { if (typeof v !== 'number' || !(v >= min && v <= max)) throw new Bad('invalid:number'); return Math.round(v * 1000) / 1000; };
+    const list = b.list.map(o => ({ ref: String(o?.ref), x: n(o?.x, 0, 1), y: n(o?.y, 0, 1), z: n(o?.z, 1, 4) }));
+    if (new Set(list.map(o => o.ref)).size !== list.length || !list.every(eyePhoto)) throw new Bad('invalid:ref');
+    setEye(list); return { ok: true, eye: eyeList() };
+  },
+  'POST /api/admin/eye/photo': async req => {
+    const buf = await jpeg(req), list = eyeList().map(({ ref, x, y, z }) => ({ ref, x, y, z })); if (list.length >= 40) throw new Bad('too-many');
+    const n = id(); fs.writeFileSync(path.join(UP, n + '.jpg'), buf); setEye([{ ref: 'eye-' + n, x: .5, y: .4, z: 1 }, ...list]); return { ok: true, eye: eyeList() };
+  },
   'POST /api/admin/logout': req => { sessions.delete(cookie(req)); return { ok: true }; },
   'POST /api/admin/status': async req => {
     const b = await body(req), r = (b.kind === 'signup' ? store.signups : store.requests).find(x => x.id === b.id); if (!r) throw new Bad('not-found', 404);

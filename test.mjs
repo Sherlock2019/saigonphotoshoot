@@ -54,6 +54,16 @@ try {
   is('Facebook shows the new picture', (await (await fetch(B + '/')).text()).includes(s2.src));
   await post('/api/admin/site-photo/reset', { slot: 'home-main' }, H); is('original restored', !(await sw())['home-main'] && (await (await fetch(B + '/')).text()).includes('/photos/l/A41.jpg'));
   is('Facebook picture of a shoot', (await (await fetch(B + '/shoots/red-studio')).text()).includes('/photos/l/A42.jpg"'));
+  // photos inside the eye
+  const eyes = async () => (await (await fetch(B + '/api/site')).json()).eye, e0 = await eyes(), put = o => post('/api/admin/eye', o, H);
+  is('eye starts with the portfolio', e0.length === 15 && (await Promise.all(e0.flatMap(x => [x.src, x.small]).map(s => fetch(B + s)))).every(r => r.status === 200));
+  is('eye needs login', (await post('/api/admin/eye', { reset: true })).status === 401 && (await fetch(B + '/api/admin/eye/photo', { method: 'POST', body: jpg })).status === 401);
+  const e1 = (await (await fetch(B + '/api/admin/eye/photo', { method: 'POST', headers: H, body: jpg })).json()).eye; is('new eye photo comes first', e1.length === 16 && e1[0].ref.startsWith('eye-') && (await fetch(B + e1[0].src)).status === 200);
+  await put({ list: [{ ref: 'wall-A17', x: .2, y: .3, z: 2 }, { ref: e1[0].ref, x: .5, y: .5, z: 1 }] }); const e2 = await eyes(); is('order and centre saved', e2.length === 2 && e2[0].ref === 'wall-A17' && e2[0].x === .2 && e2[0].z === 2);
+  for (const [n, list] of [['empty', []], ['unknown photo', [{ ref: 'wall-nope', x: 0, y: 0, z: 1 }]], ['path trick', [{ ref: 'eye-../store', x: 0, y: 0, z: 1 }]], ['bad number', [{ ref: 'wall-A17', x: 9, y: 0, z: 1 }]], ['twice', [e2[0], e2[0]]]]) is('eye refuses ' + n, (await put({ list })).status === 400);
+  await put({ reset: true }); is('eye restored, own photo removed', (await eyes()).length === 15 && (await fetch(B + e1[0].src)).status === 404);
+  const ui = async () => (await (await fetch(B + '/api/site')).json()).ui; is('home design is V1', await ui() === 'v1'); await post('/api/admin/ui', { ui: 'v2' }, H); is('admin picks V2', await ui() === 'v2');
+  is('unknown design refused', (await post('/api/admin/ui', { ui: 'v9' }, H)).status === 400); is('design needs login', (await post('/api/admin/ui', { ui: 'v1' })).status === 401);
   // a second copy on the same data, as during a deploy
   const two = spawn(process.execPath, ['server.mjs'], { cwd: import.meta.dirname, env: { ...process.env, PORT: 4498, HOST: '127.0.0.1', DATA_DIR: dir, ADMIN_PASSWORD: 'test-only' } });
   try {
@@ -70,7 +80,7 @@ try {
   try {
     for (let i = 0; i < 40; i++) { try { await fetch('http://127.0.0.1:4497/api/health'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
     const log = o => fetch('http://127.0.0.1:4497/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) }).then(r => r.status);
-    is('saved login works', await log({ user: 'someone', password: 'their secret' }) === 200); is('saved login refuses others', await log({ user: 'someone', password: 'x' }) === 401 && await log({ user: 'admin', password: 'their secret' }) === 401);
+    is('saved login works', await log({ user: 'someone', password: 'their secret' }) === 200); for (const w of ['THEIR SECRET', 'Their secret', ' their secret ']) is('login forgives ' + w, await log({ user: 'Someone', password: w }) === 200); is('saved login refuses others', await log({ user: 'someone', password: 'x' }) === 401 && await log({ user: 'admin', password: 'their secret' }) === 401);
   } finally { three.kill(); }
   is('data is saved', JSON.parse(fs.readFileSync(path.join(dir, 'store.json'))).requests.length === 5);
   const ph = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'public/data/photos.json')));

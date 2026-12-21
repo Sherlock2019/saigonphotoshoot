@@ -1,4 +1,5 @@
 import { PEOPLE, SHOOTS, STYLE, HOME } from '/slots.mjs';
+import { eye, paint, start } from '/eye.mjs';
 // Saigon Photo Shoot: pages, languages, map, forms.
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -10,7 +11,7 @@ const T = {
   shoots: ['Shoots', 'Bộ ảnh'], events: ['Events', 'Sự kiện'], venues: ['Venues', 'Địa điểm'], organise: ['Organise my shoot', 'Đặt buổi chụp'],
   hero: ['We bring photographers, models and groups of friends together in the most beautiful places in Ho Chi Minh City.', 'Chúng tôi kết nối nhiếp ảnh gia, người mẫu và hội bạn thân tại những nơi đẹp nhất Thành phố Hồ Chí Minh.'],
   next: ['See the next events', 'Xem sự kiện sắp tới'], last: ['My last shoot', 'Buổi chụp gần đây'], lastP: ['Everyone who made the picture is named. Share it and take the credit.', 'Ai góp phần làm nên bức ảnh đều được ghi tên. Hãy chia sẻ để mọi người biết đến bạn.'],
-  place: ['Place', 'Địa điểm'], model: ['Model', 'Người mẫu'], photographer: ['Photographer', 'Nhiếp ảnh gia'], sample: ['Sample', 'Minh họa'],
+  place: ['Place', 'Địa điểm'], model: ['Model', 'Người mẫu'], photographer: ['Photographer', 'Nhiếp ảnh gia'], sample: ['Sample', 'Minh họa'], demo: ['Demo', 'Demo'], pause: ['Pause the moving pictures', 'Dừng ảnh chuyển động'], play: ['Play the moving pictures', 'Chạy ảnh chuyển động'],
   fb: ['Share on Facebook', 'Chia sẻ Facebook'], copy: ['Copy link', 'Sao chép liên kết'], copied: ['Link copied. Paste it in Instagram or Zalo.', 'Đã sao chép. Dán vào Instagram hoặc Zalo.'], story: ['See the full shoot', 'Xem cả bộ ảnh'],
   pro: ['Professional shoots', 'Buổi chụp chuyên nghiệp'], proP: ['Photographers and models meet around one theme and one venue. Everyone leaves with portfolio pictures.', 'Nhiếp ảnh gia và người mẫu gặp nhau quanh một chủ đề, một địa điểm. Ai cũng có ảnh cho portfolio.'],
   fri: ['Friends’ shoots', 'Buổi chụp cùng hội bạn'], friP: ['You bring your friends. We find the photographers, the place and the dresses.', 'Bạn rủ bạn bè. Chúng tôi lo nhiếp ảnh gia, địa điểm và trang phục.'],
@@ -59,9 +60,16 @@ const toast = m => { const e = $('#toast'); e.textContent = m; e.classList.add('
 /* ---------- pages ---------- */
 function reel() {
   const mine = SITE.photos.filter(p => p.last).map(p => `<figure><span><img src="${p.src}" alt="${esc(p.caption || t('last'))}"></span><figcaption><h3>${esc(p.caption || t('last'))}</h3><dl>${p.venue && V[p.venue] ? `<div><dt>${t('place')}</dt><dd><a href="/venues?v=${p.venue}">${esc(vname(V[p.venue]))}</a></dd></div>` : ''}${p.photographer ? `<div><dt>${t('photographer')}</dt><dd>${esc(p.photographer)}</dd></div>` : ''}${p.model ? `<div><dt>${t('model')}</dt><dd>${esc(p.model)}</dd></div>` : ''}</dl>${share(p.src)}</figcaption></figure>`);
-  const demo = SHOOTS.map(x => `<figure><a href="/shoots/${x.id}" aria-label="${esc(t('story') + ': ' + both(x))}"><img src="${big(`shoot-${x.id}-cover`, x.cover)}" alt="${esc(both(x))}" loading="lazy"></a><figcaption><h3>${esc(both(x))}</h3><dl><div><dt>${t('place')}</dt><dd>${esc(x.place[L10 === 'vi' ? 1 : 0])}</dd></div>${Object.entries(PEOPLE).map(([i, p]) => `<div><dt>${t(p.role)}</dt><dd><a href="/people/${i}">${esc(both(p))}</a></dd></div>`).join('')}</dl><span class="sample">${t('sample')}</span>${creditOf(`shoot-${x.id}-cover`, x.cover)}${share('/shoots/' + x.id)}</figcaption></figure>`);
+  const demo = SHOOTS.slice(0, Math.max(0, SHOOTS.length - mine.length)).map( // each real shoot takes the place of a demo
+    x => `<figure><a href="/shoots/${x.id}" aria-label="${esc(t('story') + ': ' + both(x))}"><img src="${big(`shoot-${x.id}-cover`, x.cover)}" alt="${esc(both(x))}" loading="lazy"><b class="demo">${t('demo')}</b></a><figcaption><h3>${esc(both(x))}</h3><dl><div><dt>${t('place')}</dt><dd>${esc(x.place[L10 === 'vi' ? 1 : 0])}</dd></div>${Object.entries(PEOPLE).map(([i, p]) => `<div><dt>${t(p.role)}</dt><dd class="blur" aria-hidden="true">${esc(both(p))}</dd></div>`).join('')}</dl>${creditOf(`shoot-${x.id}-cover`, x.cover)}${share('/shoots/' + x.id)}</figcaption></figure>`);
   return `<div class="reel" tabindex="0" aria-label="${t('last')}">${[...mine, ...demo].join('')}</div>`;
 }
+const ICO = { cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.500h16M8 3v5m8-5v5M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/></svg>', pic: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 4.500h17v15h-17zM4 17l5-5 4 4 3-3 4.500 4M15.500 9h.01"/></svg>', pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12m6-12v12"/></svg>', play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l10.500-6.500z"/></svg>' };
+// home page design: v1 with the big eye, v2 without. The admin chooses; ?ui=v1 or ?ui=v2 previews one.
+const UI = ['v1', 'v2'].includes(q.get('ui')) ? q.get('ui') : SITE.ui;
+let still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const motionBtn = () => `<button class="mv" data-move aria-label="${t(still ? 'play' : 'pause')}">${ICO[still ? 'play' : 'pause']}</button>`;
+const lastHd = () => `<div class="hd"><div><h2>${t('last')}</h2><p>${t('lastP')}</p></div><div class="arrows">${motionBtn()}<button data-go="-1" aria-label="←">←</button><button data-go="1" aria-label="→">→</button></div></div>`;
 const evRow = e => { const d = new Date(e.date + 'T12:00'), v = V[e.venue]; return `<div class="ev"><time datetime="${e.date}">${d.getDate()}/${d.getMonth() + 1}<small>${d.toLocaleDateString(L10 === 'vi' ? 'vi-VN' : 'en-GB', { weekday: 'long' })}, ${esc(e.time)}</small></time><div><h3>${esc(both(e))}</h3><p>${t(e.kind === 'friends' ? 'fri' : 'pro')}. <a href="/venues?v=${esc(e.venue)}">${esc(v ? vname(v) : '')}</a> ${e.sample ? `<span class="sample">${t('sample')}</span>` : ''}${e.weekly ? `<span class="wk">${t('weekly')}</span>` : ''}</p>${v ? `<p>${esc(e.addr || v.addr)}</p>${links(v, e.addr)}` : ''}</div><div class="left">${e.left ? t('left', { n: e.left }) : t('full')}</div><button class="btn" data-join="${esc(e.id)}" ${e.left ? '' : 'disabled'} aria-label="${esc(t('join') + ': ' + both(e))}">${t('join')}</button></div>`; };
 const evList = n => SITE.events.length ? SITE.events.slice(0, n).map(evRow).join('') : `<p>${t('none')}</p>`;
 const upP = () => t('upP', { p: vnd(P.person), d: vnd(P.dress) });
@@ -71,14 +79,14 @@ function wall(f = 'all') {
   return `<div class="hd"><h2>${t('port')}</h2><div class="tabs">${['all', 'aodai', 'cafe', 'city', 'portrait'].map(x => `<button data-st="${x}" aria-pressed="${x === f}">${t(x)} <small>${n(x)}</small></button>`).join('')}</div></div><div class="wall">${items.filter(i => f === 'all' || i.st === f).map(i => `<button data-big="${esc(i.big)}" data-k="${i.k || ''}" data-slot="${i.slot || ''}" data-by="${esc(i.by || '')}" aria-label="${esc(i.alt || t('photo'))}"><img src="${esc(i.src)}" alt="" loading="lazy"></button>`).join('')}</div>`;
 }
 const pages = {
-  home: () => ['', `<div class="hero"><img src="${big('home-main', HOME['home-main'].k)}" alt="" fetchpriority="high"><div><h1>Saigon<br>Photo Shoot</h1><p>${t('hero')}</p><span class="acts"><a class="btn" href="/organise">${t('organise')}</a><a class="btn ghost" href="/events">${t('next')}</a></span></div></div>
-<section class="b last"><div class="hd"><div><h2>${t('last')}</h2><p>${t('lastP')}</p></div><div class="arrows"><button data-go="-1" aria-label="←">←</button><button data-go="1" aria-label="→">→</button></div></div>${reel()}</section>
+  home: () => ['', `<div class="hero ${UI}"><img src="${big('home-main', HOME['home-main'].k)}" alt="" fetchpriority="high"><div class="in">${UI === 'v2' ? '' : `<div class="big">${eye('h')}${motionBtn()}</div>`}<h1>Saigon<br>Photo Shoot</h1><p>${t('hero')}</p><span class="acts"><a class="btn" href="/organise">${ICO.cal}${t('organise')}</a><a class="btn ghost" href="/events">${ICO.pic}${t('next')}</a></span></div></div>
+<section class="b last">${lastHd()}${reel()}</section>
 <section class="b"><div class="hd"><h2>${t('up')}</h2><p>${upP()}</p></div>${evList(3)}</section>
 <div class="two"><article><img src="${big('home-pro', HOME['home-pro'].k)}" alt="" loading="lazy"><div><h2>${t('pro')}</h2><p>${t('proP')}</p><a class="btn ghost" href="/events">${t('next')}</a></div></article><article><img src="${big('home-friends', HOME['home-friends'].k)}" alt="" loading="lazy"><div><h2>${t('fri')}</h2><p>${t('friP')}</p><a class="btn" href="/organise">${t('organise')}</a></div></article></div>
 <section class="b"><div class="hd"><h2>${t('themes')}</h2><p>${t('themesP')}</p></div><div class="themes">${THEMES.map(x => `<a href="/organise?theme=${x.id}"><h3>${both(x)}</h3><p>${x['p' + L10]} ${esc(vname(V[x.venue]))}.</p></a>`).join('')}</div></section>
 <section class="b" id="port">${wall()}</section>`],
   events: () => [t('events'), `<section class="b"><div class="hd"><h2>${t('up')}</h2><p>${upP()}</p></div>${evList(99)}<p style="margin-top:36px"><a class="btn" href="/organise">${t('organise')}</a></p></section>`],
-  shoots: () => [t('shoots'), `<section class="b last"><div class="hd"><div><h2>${t('last')}</h2><p>${t('lastP')}</p></div><div class="arrows"><button data-go="-1" aria-label="←">←</button><button data-go="1" aria-label="→">→</button></div></div>${reel()}</section><section class="b" id="port">${wall()}</section>`],
+  shoots: () => [t('shoots'), `<section class="b last">${lastHd()}${reel()}</section><section class="b" id="port">${wall()}</section>`],
   story: id => { const x = SHOOTS.find(y => y.id === id); if (!x) return pages.lost(); return [both(x), `<article class="story"><img class="cover" src="${big(`shoot-${x.id}-cover`, x.cover)}" alt=""><div class="in"><h1 style="font-size:clamp(40px,7vw,96px)">${esc(both(x))}</h1><p>${esc(x['p' + L10])} ${esc(x.place[L10 === 'vi' ? 1 : 0])}. <span class="sample">${t('sample')}</span></p><div class="people">${Object.entries(PEOPLE).map(([i, p]) => `<a href="/people/${i}"><span>${t(p.role)}</span>${esc(both(p))}</a>`).join('')}</div></div><div class="pics">${x.pics.map((k, i) => `<div style="--r:${ratio(`shoot-${x.id}-${i + 1}`, k)}"><img src="${big(`shoot-${x.id}-${i + 1}`, k)}" alt="" loading="lazy"></div>`).join('')}</div><div class="in">${creditOf(`shoot-${x.id}-cover`, x.cover)} <a class="pc" href="/credits">${t('credits')}</a><div class="acts" style="margin-top:20px">${share('/shoots/' + x.id)}</div></div></article>`]; },
   person: id => { const p = PEOPLE[id]; if (!p) return pages.lost(); return [both(p), `<section class="b"><div class="org"><div><h1 style="font-size:clamp(38px,6vw,76px)">${esc(both(p))}</h1><p style="margin:16px 0">${t(p.role)}. <span class="sample">${t('sample')}</span></p><p>${t('profP')}</p><h2 style="margin:44px 0 16px;font-size:36px">${t('shoots')}</h2><div class="themes">${SHOOTS.map(x => `<a href="/shoots/${x.id}"><img src="${small(`shoot-${x.id}-cover`, x.cover)}" alt="" style="height:190px;width:100%;object-fit:cover;margin-bottom:12px"><h3>${esc(both(x))}</h3></a>`).join('')}</div></div><img src="${big('person-' + id, p.pic)}" alt=""></div></section>`]; },
   venues: () => [t('venues'), `<section class="b"><div class="hd"><h2>${t('vT')}</h2><p>${t('vP')}</p></div><div class="vbar"><label>${t('loc')}<select id="vt"><option value="">${t('all')} (${VD.venues.length})</option>${VD.types.map(y => `<option value="${y.id}">${both(y)} (${VD.venues.filter(v => v.type === y.id).length})</option>`).join('')}</select></label><label>${t('find')}<input id="vq" type="search"></label></div><div class="vgrid"><div id="map"></div><div class="vlist" id="vl"></div></div></section>`],
@@ -95,8 +103,8 @@ function render(keep) {
   const [title, html] = a === '' ? pages.home() : a === 'shoots' && b ? pages.story(b) : a === 'people' ? pages.person(b) : (pages[a] && a !== 'home' && a !== 'story' && a !== 'person' ? pages[a]() : pages.lost());
   document.documentElement.lang = L10; document.title = (title ? title + ' | ' : '') + 'Saigon Photo Shoot';
   if (map) { map.remove(); map = null; }
-  $('#top').innerHTML = `<a class="logo" href="/">Saigon Photo Shoot</a><div class="tools">${matchMedia('(display-mode:standalone)').matches || navigator.standalone ? '' : `<button data-install aria-label="${t('install')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg><span>${t('install')}</span></button>`}<a href="/admin" aria-label="${t('admin')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21c0-4.5 3.500-7 8-7s8 2.500 8 7M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"/></svg><span>${t('admin')}</span></a></div><nav aria-label="Menu">${['shoots', 'events', 'venues', 'organise'].map(x => `<a href="/${x}" ${a === x ? 'aria-current="page"' : ''}>${t(x)}</a>`).join('')}</nav><div class="lang"><button data-lang="vi" aria-pressed="${L10 === 'vi'}" aria-label="Tiếng Việt">VI</button><button data-lang="en" aria-pressed="${L10 === 'en'}" aria-label="English">EN</button></div>`;
-  $('#main').innerHTML = html;
+  $('#top').innerHTML = `<a class="logo" href="/">${eye('t')}<span>Saigon Photo Shoot</span></a><div class="tools">${matchMedia('(display-mode:standalone)').matches || navigator.standalone ? '' : `<button data-install aria-label="${t('install')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg><span>${t('install')}</span></button>`}<a href="/admin" aria-label="${t('admin')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21c0-4.5 3.500-7 8-7s8 2.500 8 7M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"/></svg><span>${t('admin')}</span></a></div><nav aria-label="Menu">${['shoots', 'events', 'venues', 'organise'].map(x => `<a href="/${x}" ${a === x ? 'aria-current="page"' : ''}>${t(x)}</a>`).join('')}</nav><div class="lang"><button data-lang="vi" aria-pressed="${L10 === 'vi'}" aria-label="Tiếng Việt">VI</button><button data-lang="en" aria-pressed="${L10 === 'en'}" aria-label="English">EN</button></div>`;
+  $('#main').innerHTML = html; paint();
   $('#foot').innerHTML = `<b>Saigon Photo Shoot</b><button data-install>${t('install')}</button><a href="/credits">${t('credits')}</a><a href="/admin">${t('admin')}</a>`;
   if (a === 'venues') venuesInit(); if (a === 'organise') orgInit();
   if (!keep) scrollTo({ top: 0, behavior: 'instant' });
@@ -147,6 +155,17 @@ function joinDlg(id) {
   const f = $('#jf'), b = $('button', f), up = () => b.textContent = t('jsend', { t: vnd(P.person + (f.elements.dress.checked ? P.dress : 0)) }); up(); f.onchange = up;
   f.onsubmit = async ev => { ev.preventDefault(); b.disabled = true; try { const r = await post('/api/signups', { event: id, date: f.elements.date?.value, role: f.elements.role.value, dress: f.elements.dress.checked, name: f.elements.name.value, contact: f.elements.contact.value, website: f.elements.website.value }); if (r.left !== undefined) { const d = e.dates.find(x => x.date === r.date); d.left = r.left; if (e.date === r.date) e.left = r.left; } $('#dlg').close(); render(true); toast(t('jok')); } catch (x) { $('.err', f).textContent = x.message; b.disabled = false; } };
 }
+// "My last shoot" moves on by itself, and waits while someone is reading or touching it
+let touched = 0; addEventListener('touchstart', e => { if (e.target.closest?.('.reel')) touched = Date.now(); }, { passive: true });
+function slideReel(r, d) {
+  const step = r.firstElementChild.offsetWidth + 18, end = r.scrollLeft + r.clientWidth >= r.scrollWidth - 12, behavior = matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth';
+  r.scrollTo({ left: d > 0 && end ? 0 : d < 0 && r.scrollLeft < 12 ? r.scrollWidth : r.scrollLeft + d * step, behavior });
+}
+setInterval(() => {
+  const r = $('.reel'); if (!r || still || document.hidden || $('#dlg').open || Date.now() - touched < 9000) return;
+  const y = r.getBoundingClientRect(); if (y.bottom < 80 || y.top > innerHeight || r.contains(document.activeElement) || (matchMedia('(hover:hover)').matches && r.matches(':hover'))) return;
+  slideReel(r, 1);
+}, 4500);
 let inst; addEventListener('beforeinstallprompt', e => { inst = e; });
 
 document.addEventListener('click', async e => {
@@ -154,7 +173,8 @@ document.addEventListener('click', async e => {
   if (e.target.id === 'dlg' || c('[data-x]')) return $('#dlg').close();
   if ((x = c('[data-lang]'))) { L10 = x.dataset.lang; mem.set('lang', L10); const f = $('#of'), keep = f && Object.fromEntries(new FormData(f)); render(true); if (keep) { for (const k in keep) if ($('#of').elements[k]) $('#of').elements[k].value = keep[k]; $('#of').dispatchEvent(new Event('input')); } return $(`[data-lang=${L10}]`).focus(); }
   if ((x = c('[data-copy]'))) { const u = location.origin + x.dataset.copy; try { await navigator.clipboard.writeText(u); toast(t('copied')); } catch { prompt(t('copy'), u); } return; }
-  if ((x = c('[data-go]'))) { const r = $('.reel'); return r.scrollBy({ left: x.dataset.go * r.firstElementChild.offsetWidth, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); }
+  if ((x = c('[data-go]'))) { const r = $('.reel'); touched = Date.now(); return slideReel(r, +x.dataset.go); }
+  if (c('[data-move]')) { still = !still; const h = document.activeElement?.closest('.big') ? '.big .mv' : '.arrows .mv'; document.querySelectorAll('[data-move]').forEach(b => b.outerHTML = motionBtn()); return $(h)?.focus({ preventScroll: true }); }
   if ((x = c('[data-st]'))) { $('#port').innerHTML = wall(x.dataset.st); return $(`[data-st=${x.dataset.st}]`).focus(); }
   if ((x = c('[data-big]'))) return modal(`<img src="${esc(x.dataset.big)}" alt=""><div class="bd">${x.dataset.k ? creditOf(x.dataset.slot, x.dataset.k) : `<span class="pc">${esc(x.dataset.by)}</span>`}</div>`, 'pic');
   if (c('a[target=_blank]')) return;
@@ -164,3 +184,4 @@ document.addEventListener('click', async e => {
   if ((x = c('a[href^="/"]')) && !x.target && !e.ctrlKey && !e.metaKey && !e.shiftKey && x.getAttribute('href') !== '/admin') { e.preventDefault(); $('#dlg').close(); go(x.getAttribute('href')); }
 });
 render();
+start(SITE.eye || [], () => !still);
