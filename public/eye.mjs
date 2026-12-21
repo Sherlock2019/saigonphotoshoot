@@ -42,6 +42,7 @@ const slide = (to, ms) => new Promise(done => { const from = open, t0 = performa
 
 // Call after the page is redrawn: puts the current photo and opening back.
 export const paint = () => { picture(); shutter(open); };
+export const photosAre = l => { if (l.length) list = l; };
 export async function start(photos, isMoving) {
   list = photos; moving = isMoving; if (!list.length) return;
   for (let first = true; ; first = false) {

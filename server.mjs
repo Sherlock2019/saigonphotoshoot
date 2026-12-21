@@ -151,7 +151,7 @@ const api = {
     const r = { id: id(), at: new Date().toISOString(), status: 'new', ...(model ? { kind: 'model' } : {}), people, dresses, photographers: int(b.photographers, 1, 20, 'photographers'), date: day(b.date, 'date'), venue: venue(b.venue), theme: text(b.theme, 40), other: text(b.other, 200), name: text(b.name, 80, 'name', true), contact: text(b.contact, 120, 'contact', true), note: text(b.note, 1000), lang: b.lang === 'vi' ? 'vi' : 'en', price: people * PRICE.person + dresses * PRICE.dress };
     const m = memberOf(req); if (m) r.member = m.id;
     if (b.models !== undefined && (!Array.isArray(b.models) || b.models.length > 20)) throw new Bad('invalid:models');
-    if (b.models?.length) { needMember(req, 'photographer'); const ids = [...new Set(b.models.map(String))], ms = ids.map(i => store.members.find(x => x.id === i && x.role === 'model')); if (ms.some(x => !x)) throw new Bad('invalid:models'); r.models = ids.map(i => ({ id: i, answer: '' })); store.requests.push(r); tell(ms, vi => ({ title: vi ? `${m.name} muốn chụp cùng bạn` : `${m.name} would like to shoot with you`, body: `${dmy(r.date)}${r.venue || r.other ? ', ' + (placeOf(r.venue, vi) || r.other) : ''}. ${vi ? 'Bạn có rảnh không?' : 'Are you free?'}`, url: '/account' })); }
+    if (b.models?.length) { const ids = [...new Set(b.models.map(String))], ms = ids.map(i => store.members.find(x => x.id === i && x.role === 'model')); if (ms.some(x => !x)) throw new Bad('invalid:models'); r.models = ids.map(i => ({ id: i, answer: '' })); store.requests.push(r); tell(ms, vi => ({ title: vi ? `${r.name} muốn chụp cùng bạn` : `${r.name} would like to shoot with you`, body: `${dmy(r.date)}${r.venue || r.other ? ', ' + (placeOf(r.venue, vi) || r.other) : ''}. ${vi ? 'Bạn có rảnh không?' : 'Are you free?'}`, url: '/account' })); }
     else { store.requests.push(r); save(); }
     return { ok: true, id: r.id, price: r.price };
   },
@@ -187,8 +187,8 @@ const api = {
   'POST /api/me/push': async req => { const b = await body(req), m = needMember(req); if (b.off) m.subs = []; else { let u; try { u = new URL(b.endpoint); } catch { throw new Bad('invalid:endpoint'); } if (!pushHost(u) || u.href.length > 1000) throw new Bad('invalid:endpoint'); for (const x of store.members) x.subs = (x.subs || []).filter(s => s !== u.href); m.subs = [...m.subs, u.href].slice(-5); } save(); return { ok: true, me: meView(m) }; },
   'POST /api/me/answer': async req => { const b = await body(req), m = needMember(req), r = store.requests.find(x => x.id === b.request), c = r?.models?.find(x => x.id === m.id); if (!c) throw new Bad('not-found', 404); if (!['yes', 'no'].includes(b.answer)) throw new Bad('invalid:answer'); c.answer = b.answer; save(); const p = store.members.find(x => x.id === r.member); if (p) tell([p], vi => ({ title: b.answer === 'yes' ? (vi ? `${m.name} đồng ý tham gia` : `${m.name} says yes`) : (vi ? `${m.name} không rảnh` : `${m.name} is not free`), body: dmy(r.date), url: '/account' })); return { ok: true }; },
   'POST /api/me/delete': async req => { await body(req); removeMember(needMember(req)); return { ok: true, _cookie: memberCookie(req) }; },
-  // models are shown to signed-in photographers only, without phone or email
-  'GET /api/models': req => { needMember(req, 'photographer'); return { models: store.members.filter(m => m.role === 'model').map(card).reverse() }; },
+  // models are shown to everyone, without phone or email: anyone can ask them for a shoot
+  'GET /api/models': () => { return { models: store.members.filter(m => m.role === 'model').map(card).reverse() }; },
   'POST /api/signups': async (req, ip) => {
     if (limited('s' + ip, 8, 36e5)) throw new Bad('slow-down', 429);
     const b = await body(req); if (b.website) return { ok: true };
