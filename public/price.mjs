@@ -11,7 +11,8 @@ export const PRICE = {
   perModel: 6, // photographers per model; one more only when every photographer and model agrees
   late: 50000, // added when someone joins an event after the payment day
   extraModel: 200000, // each model after the first, per photographer
-  modelFee: 500000, // paid to each model on a pro shoot
+  modelFee: 500000, // paid to each model on a pro shoot, at least
+  modelPhotos: 5, // a model's profile needs this many photos before joining an event
   photographerFee: 300000, // paid to each photographer on a friends' shoot
 };
 // what one photographer pays on a pro shoot. One or two share what three would pay.
@@ -31,5 +32,5 @@ export function quote({ kind, people, photographers, models, dresses }) {
 // a place at a public event; crew = paid models (pro) or paid photographers (friends)
 export const crewRole = kind => kind === 'friends' ? 'photographer' : 'model';
 export const crewFee = kind => kind === 'friends' ? PRICE.photographerFee : PRICE.modelFee;
-// photographers = how many will be there, this person included; below 4 the normal price applies until everyone is asked
-export const seat = (e, role, dress, photographers = 0) => role === crewRole(e.kind) ? 0 : (e.kind === 'friends' ? PRICE.person : perPhotographer(Math.max(PRICE.proFull, role === 'photographer' ? photographers : 0), e.crew || 1)) + (dress ? PRICE.dress : 0);
+// n = how many people this booking is for, dresses = how many they rent, photographers = how many will be there, these included; below 4 the normal price applies until everyone is asked
+export const seat = (e, role, dresses, photographers = 0, n = 1) => role === crewRole(e.kind) ? 0 : n * (e.kind === 'friends' ? PRICE.person : perPhotographer(Math.max(PRICE.proFull, role === 'photographer' ? photographers : 0), e.crew || 1)) + PRICE.dress * +dresses;
