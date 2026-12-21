@@ -12,9 +12,12 @@ let ok = 0, bad = 0; const is = (n, c) => { c ? ok++ : (bad++, console.log('FAIL
 let ipn = 1; const post = (u, o, h = {}) => fetch(B + u, { method: 'POST', headers: { 'content-type': 'application/json', 'x-real-ip': '10.0.0.' + ipn++, ...h }, body: JSON.stringify(o) });
 try {
   for (let i = 0; i < 40; i++) { try { await fetch(B + '/api/health'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
-  const date = new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10), R = { people: 4, photographers: 2, dresses: 0, date, venue: 'nham', name: 'Lan', contact: '0900' };
+  const date = new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10), R = { people: 4, photographers: 1, dresses: 0, date, venue: 'nham', name: 'Lan', contact: '0900' };
   is('4 people = 1,200,000', (await (await post('/api/requests', R)).json()).price === 1200000);
   is('4 people with dresses = 1,600,000', (await (await post('/api/requests', { ...R, dresses: 4 })).json()).price === 1600000);
+  const cost = async o => { const r = await post('/api/requests', { ...R, ...o }); return r.ok ? (await r.json()).price : r.status; }, M = { kind: 'model', people: 1 };
+  for (const [n, o, p] of [['friends, 2 photographers', { photographers: 2 }, 1500000], ['3 photographers, 1 model', { ...M, photographers: 3 }, 1200000], ['4 photographers, 1 model', { ...M, photographers: 4, nModels: 1 }, 1200000], ['4 photographers, 2 models', { ...M, photographers: 4, nModels: 2 }, 2000000], ['3 photographers, 2 models', { ...M, photographers: 3, nModels: 2 }, 1800000], ['5 photographers, 1 model, 1 dress', { ...M, photographers: 5, dresses: 1 }, 1600000], ['2 photographers are too few', { ...M, photographers: 2 }, 400]]) { const c = await cost(o); is('price: ' + n, c === p); }
+  await (async () => { const f = path.join(dir, 'store.json'), s = JSON.parse(fs.readFileSync(f)); s.requests = s.requests.slice(0, 2); fs.writeFileSync(f, JSON.stringify(s, null, 1)); })(); // keep the counts below simple
   is('price from the browser is ignored', (await (await post('/api/requests', { ...R, price: 1 })).json()).price === 1200000);
   for (const [n, o] of [['more dresses than people', { dresses: 5 }], ['zero people', { people: 0 }], ['past date', { date: '2020-01-01' }], ['unknown venue', { venue: 'x' }], ['no contact', { contact: ' ' }]]) is(n, (await post('/api/requests', { ...R, ...o })).status === 400);
   const site = await (await fetch(B + '/api/site')).json();
@@ -38,15 +41,20 @@ try {
   const first = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10), add = (o = {}) => post('/api/admin/events', { title: 'Weekly', kind: 'pro', venue: 'nham', addr: '14 Đường số 40', date: first, time: '08:30', places: 1, weekly: true, ...o }, H);
   await add(); const wk = async () => (await (await fetch(B + '/api/site')).json()).events.find(e => e.weekly), w1 = await wk();
   is('weekly event: four dates, 7 days apart', w1.dates.length === 4 && w1.dates.every((d, i) => Date.parse(d.date) - Date.parse(first) === i * 7 * 864e5) && w1.addr === '14 Đường số 40');
-  const join = date => post('/api/signups', { event: w1.id, date, role: 'model', name: 'W', contact: '1' });
+  const join = date => post('/api/signups', { event: w1.id, date, role: 'photographer', name: 'W', contact: '1' });
   is('join one week', (await join(first)).status === 200); is('that week is full', (await join(first)).status === 409);
   const w2 = await wk(); is('the next week is offered', w2.date === w1.dates[1].date && w2.left === 1); is('a wrong day is refused', (await join('2099-01-01')).status === 404);
+  // models are paid, not charged, and leave the customers' places free
+  const mj = await (await post('/api/signups', { event: w1.id, date: first, role: 'model', dress: true, name: 'Paid', contact: '1' })).json(); is('a model joins free, even when full', mj.price === 0);
+  const sal = async () => (await (await fetch(B + '/api/admin', { headers: H })).json()).sales, s1a = (await sal()).find(r => r.event === w1.id && r.date === first); is('sales of an event', s1a.paid === 300000 && s1a.cost === 500000 && s1a.keep === -200000 && s1a.crewJoined === 1);
+  await post('/api/admin/events/crew', { id: w1.id, crew: 2 }, H); const wj = await (await post('/api/signups', { event: w1.id, date: w1.dates[2].date, role: 'photographer', name: 'Two', contact: '1' })).json(); is('two models: 500,000 per photographer', wj.price === 500000 && (await sal()).find(r => r.event === w1.id && r.date === w1.dates[2].date).cost === 1000000);
+  const rs = (await sal()).filter(r => r.request); is('sales of private requests', rs.length === 3 && rs.every(r => r.kind === 'friends' && r.cost === 300000 && r.keep === r.paid - 300000)); is('sales not public', !(await (await fetch(B + '/api/site')).text()).includes('"sales"'));
   const jpg = fs.readFileSync(path.join(import.meta.dirname, 'public/photos/s/A19.jpg'));
   const up = await (await fetch(B + '/api/admin/photos?style=aodai&venue=nham&last=1&caption=Hi', { method: 'POST', headers: H, body: jpg })).json();
   is('uploaded photo is served', (await (await fetch(B + up.photo.src)).arrayBuffer()).byteLength === jpg.length);
   is('photo is on the site', (await (await fetch(B + '/api/site')).json()).photos[0].caption === 'Hi');
   await post('/api/admin/photos/delete', { id: up.photo.id }, H); is('deleted photo is gone', (await fetch(B + up.photo.src)).status === 404);
-  for (const p of ['/', '/venues', '/organise', '/account', '/model-shoot', '/shoots/incense', '/admin']) is(p, (await fetch(B + p)).status === 200);
+  for (const p of ['/', '/venues', '/organise', '/account', '/model-shoot', '/terms', '/shoots/incense', '/admin']) is(p, (await fetch(B + p)).status === 200);
   for (const p of ['/../server.mjs', '/..%2fserver.mjs', '/%2e%2e/data/store.json', '/uploads/..%2fstore.json', '/nope']) is('blocked ' + p, [403, 404].includes((await fetch(B + p)).status));
   const spot = q => fetch(B + '/api/admin/site-photo?' + q, { method: 'POST', headers: H, body: jpg });
   is('changing a picture needs login', (await fetch(B + '/api/admin/site-photo?slot=home-main&w=1&h=1', { method: 'POST', body: jpg })).status === 401);
@@ -68,9 +76,9 @@ try {
   const ui = async () => (await (await fetch(B + '/api/site')).json()).ui; is('home design is V1', await ui() === 'v1'); await post('/api/admin/ui', { ui: 'v2' }, H); is('admin picks V2', await ui() === 'v2');
   await post('/api/admin/ui', { ui: 'v3' }, H); is('admin picks V3', await ui() === 'v3'); is('unknown design refused', (await post('/api/admin/ui', { ui: 'v9' }, H)).status === 400); is('design needs login', (await post('/api/admin/ui', { ui: 'v1' })).status === 401);
   // members
-  const J = r => r.json(), reg = o => post('/api/register', { role: 'model', name: 'Mai', contact: '+84 901 234 567', password: 'secret1', adult: true, insta: 'https://www.instagram.com/mai.m/?x=1', ...o }), ck = r => ({ cookie: r.headers.get('set-cookie').split(';')[0] }), get = (u, h = {}) => fetch(B + u, { headers: h });
+  const J = r => r.json(), reg = o => post('/api/register', { role: 'model', name: 'Mai', contact: '+84 901 234 567', password: 'secret1', adult: true, terms: true, insta: 'https://www.instagram.com/mai.m/?x=1', ...o }), ck = r => ({ cookie: r.headers.get('set-cookie').split(';')[0] }), get = (u, h = {}) => fetch(B + u, { headers: h });
   const m1 = await reg(), MM = ck(m1), mai = (await J(m1)).me; is('model registers', mai.contact === '0901234567' && mai.insta === 'mai.m' && !JSON.stringify(mai).includes('hash'));
-  for (const [n, o, c] of [['same phone', { contact: '0901234567' }, 409], ['short password', { contact: 'a@b.vn', password: '123' }, 400], ['under 18', { contact: 'a@b.vn', adult: false }, 400], ['wrong role', { contact: 'a@b.vn', role: 'admin' }, 400], ['bad contact', { contact: 'hello' }, 400]]) is('register refuses ' + n, (await reg(o)).status === c);
+  for (const [n, o, c] of [['same phone', { contact: '0901234567' }, 409], ['short password', { contact: 'a@b.vn', password: '123' }, 400], ['under 18', { contact: 'a@b.vn', adult: false }, 400], ['a model without the terms', { contact: 'a@b.vn', terms: false }, 400], ['wrong role', { contact: 'a@b.vn', role: 'admin' }, 400], ['bad contact', { contact: 'hello' }, 400]]) is('register refuses ' + n, (await reg(o)).status === c);
   const PH = ck(await reg({ role: 'photographer', name: 'An', contact: 'An@Foto.vn', insta: '' }));
   is('member login', (await post('/api/member-login', { contact: 'an@foto.vn', password: 'secret1' })).status === 200); is('member wrong password', (await post('/api/member-login', { contact: 'an@foto.vn', password: 'x' })).status === 401);
   const al = await post('/api/member-login', { contact: 'admin', password: 'test-only' }); is('organiser signs in on the same page', (await J(al)).admin && (await get('/api/admin', ck(al))).status === 200);
@@ -86,7 +94,7 @@ try {
   is('alert is signed', crypto.verify('sha256', Buffer.from(tk), { key: crypto.createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: raw.subarray(1, 33).toString('base64url'), y: raw.subarray(33).toString('base64url') } }), dsaEncoding: 'ieee-p1363' }, Buffer.from(sg, 'base64url')));
   is('alert text', (await J(await get('/api/me/news', MM))).title === 'An would like to shoot with you'); is('invitation in the account', (await J(await get('/api/me', MM))).invites[0]?.id === rq.id);
   is('a visitor invites without an account', (await post('/api/requests', { ...R, name: 'Khach', models: [mai.id] })).status === 200 && (await J(await get('/api/me', MM))).invites.some(x => x.by === 'Khach')); await wait(() => pushes.length === 2); pushes.pop();
-  is('dresses for the models', (await J(await post('/api/requests', { ...R, kind: 'model', people: 1, photographers: 1, dresses: 3, name: 'An' }, PH))).price === 600000);
+  is('dresses for the models', (await J(await post('/api/requests', { ...R, kind: 'model', people: 1, photographers: 3, nModels: 2, dresses: 3, name: 'An' }, PH))).price === 2100000);
   await post('/api/me/answer', { request: rq.id, answer: 'yes' }, MM); is('photographer sees the answer', (await J(await get('/api/me', PH))).requests[1].models[0].answer === 'yes'); is('others cannot answer', (await post('/api/me/answer', { request: rq.id, answer: 'no' }, PH)).status === 404);
   is('dead alert address removed', await wait(() => pushes.length === 2) && !(await new Promise(r => setTimeout(r, 200)), (await J(await get('/api/me', PH))).me.push));
   pushes.length = 0; is('new event tells every member', (await J(await add({ title: 'For all', weekly: false }))).told === 2 && await wait(() => pushes.length === 1) && (await J(await get('/api/me/news', PH))).title === 'New event: For all');

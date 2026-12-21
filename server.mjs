@@ -15,7 +15,7 @@ const HOST = process.env.HOST || '127.0.0.1';
 fs.mkdirSync(UP, { recursive: true });
 
 // Prices in VND. The browser shows them; the server alone decides them.
-export const PRICE = { person: 300000, dress: 100000 };
+import { PRICE, quote, seat, crewRole, crewFee } from './public/price.mjs';
 const VENUES = JSON.parse(fs.readFileSync(path.join(PUB, 'data/venues.json'), 'utf8'));
 const venueIds = new Set(VENUES.venues.map(v => v.id));
 const slotOf = new Map(slots(VENUES.venues).map(s => [s.slot, s]));
@@ -90,7 +90,17 @@ const datesOf = e => {
   const d = new Date(e.date + 'T00:00Z'); while (d.toISOString().slice(0, 10) < vnDay()) d.setUTCDate(d.getUTCDate() + 7);
   return [0, 7, 14, 21].map(n => new Date(+d + n * 864e5).toISOString().slice(0, 10));
 };
-const left = (e, date) => Math.max(0, e.places - store.signups.filter(s => s.event === e.id && (s.date || e.date) === date && s.status !== 'cancelled').length);
+const left = (e, date) => Math.max(0, e.places - store.signups.filter(s => s.event === e.id && (s.date || e.date) === date && s.status !== 'cancelled' && s.role !== crewRole(e.kind)).length); // the paid models or photographers do not take a customer's place
+// Money per event date and per private request. Costs count as soon as someone has a paying place.
+function sales() {
+  const row = (o, payers, crew, kind) => { const fee = crewFee(kind), paid = payers.reduce((a, p) => a + p.price, 0), sure = payers.filter(p => ['confirmed', 'done'].includes(p.status)).reduce((a, p) => a + p.price, 0), cost = payers.length ? crew * fee : 0; return { ...o, kind, crew, fee, paid, sure, cost, keep: paid - cost }; };
+  const ev = store.events.flatMap(e => {
+    const live = store.signups.filter(s => s.event === e.id && s.status !== 'cancelled'), dates = [...new Set([...live.map(s => s.date || e.date), ...(e.sample ? [] : datesOf(e).slice(0, 1))])], role = crewRole(e.kind);
+    return dates.map(date => { const on = live.filter(s => (s.date || e.date) === date), pay = on.filter(s => s.role !== role); return row({ event: e.id, date, en: e.en, vi: e.vi, payers: pay.length, photographers: pay.filter(s => s.role === 'photographer').length, crewJoined: on.length - pay.length }, pay, e.crew || 1, e.kind); });
+  });
+  const rq = store.requests.filter(r => r.status !== 'cancelled').map(r => { const m = r.kind === 'model'; return row({ request: r.id, date: r.date, name: r.name, payers: r.people, photographers: r.photographers }, [r], m ? r.nModels || r.models?.length || 1 : r.photographers, m ? 'pro' : 'friends'); });
+  return [...ev, ...rq].sort((a, b) => a.date.localeCompare(b.date));
+}
 const pubEvent = e => { const dates = datesOf(e).map(date => ({ date, left: left(e, date) })), next = dates.find(d => d.left) || dates[0]; const { told, ...pub } = e; return next && { ...pub, ...next, dates }; };
 const pubPhoto = ({ id, style, venue, caption, model, photographer, last }) => ({ id, src: `/uploads/${id}.jpg`, style, venue, caption, model, photographer, last });
 
@@ -148,7 +158,8 @@ const api = {
     if (limited('r' + ip, 8, 36e5)) throw new Bad('slow-down', 429);
     const b = await body(req); if (b.website) return { ok: true }; // hidden field only robots fill in
     const people = int(b.people, 1, 60, 'people'), model = b.kind === 'model', dresses = int(b.dresses || 0, 0, model ? 60 : people, 'dresses'); // on a model shoot the dresses are for the models
-    const r = { id: id(), at: new Date().toISOString(), status: 'new', ...(model ? { kind: 'model' } : {}), people, dresses, photographers: int(b.photographers, 1, 20, 'photographers'), date: day(b.date, 'date'), venue: venue(b.venue), theme: text(b.theme, 40), other: text(b.other, 200), name: text(b.name, 80, 'name', true), contact: text(b.contact, 120, 'contact', true), note: text(b.note, 1000), lang: b.lang === 'vi' ? 'vi' : 'en', price: people * PRICE.person + dresses * PRICE.dress };
+    const r = { id: id(), at: new Date().toISOString(), status: 'new', ...(model ? { kind: 'model' } : {}), people, dresses, photographers: int(b.photographers, model ? PRICE.proMin : 1, 20, 'photographers'), ...(model ? { nModels: Math.max(int(b.nModels || 1, 1, 20, 'nModels'), Array.isArray(b.models) ? b.models.length : 0) } : {}), date: day(b.date, 'date'), venue: venue(b.venue), theme: text(b.theme, 40), other: text(b.other, 200), name: text(b.name, 80, 'name', true), contact: text(b.contact, 120, 'contact', true), note: text(b.note, 1000), lang: b.lang === 'vi' ? 'vi' : 'en', price: 0 };
+    if (model) r.people = r.photographers; r.price = quote({ kind: r.kind, people: r.people, photographers: r.photographers, models: r.nModels, dresses }).total;
     const m = memberOf(req); if (m) r.member = m.id;
     if (b.models !== undefined && (!Array.isArray(b.models) || b.models.length > 20)) throw new Bad('invalid:models');
     if (b.models?.length) { const ids = [...new Set(b.models.map(String))], ms = ids.map(i => store.members.find(x => x.id === i && x.role === 'model')); if (ms.some(x => !x)) throw new Bad('invalid:models'); r.models = ids.map(i => ({ id: i, answer: '' })); store.requests.push(r); tell(ms, vi => ({ title: vi ? `${r.name} muốn chụp cùng bạn` : `${r.name} would like to shoot with you`, body: `${dmy(r.date)}${r.venue || r.other ? ', ' + (placeOf(r.venue, vi) || r.other) : ''}. ${vi ? 'Bạn có rảnh không?' : 'Are you free?'}`, url: '/account' })); }
@@ -158,9 +169,9 @@ const api = {
   'POST /api/register': async (req, ip) => {
     if (limited('m' + ip, 10, 36e5)) throw new Bad('slow-down', 429);
     const b = await body(req); if (b.website) return { ok: true };
-    if (!['model', 'photographer'].includes(b.role)) throw new Bad('invalid:role'); if (b.adult !== true) throw new Bad('missing:adult');
+    if (!['model', 'photographer'].includes(b.role)) throw new Bad('invalid:role'); if (b.adult !== true) throw new Bad('missing:adult'); if (b.role === 'model' && b.terms !== true) throw new Bad('missing:terms');
     const pw = String(b.password ?? ''); if (pw.length < 6 || pw.length > 200) throw new Bad('short-password');
-    const m = { id: id(), at: new Date().toISOString(), role: b.role, name: text(b.name, 80, 'name', true), contact: contactKey(b.contact), insta: instaOf(b.insta), about: text(b.about, 400), photos: [], lang: b.lang === 'vi' ? 'vi' : 'en', subs: [] };
+    const m = { id: id(), at: new Date().toISOString(), role: b.role, name: text(b.name, 80, 'name', true), contact: contactKey(b.contact), insta: instaOf(b.insta), about: text(b.about, 400), ...(b.role === 'model' ? { terms: { v: '2026-12-21', at: new Date().toISOString() } } : {}), photos: [], lang: b.lang === 'vi' ? 'vi' : 'en', subs: [] };
     if (store.members.some(x => x.contact === m.contact)) throw new Bad('taken', 409);
     setPw(m, pw); store.members.push(m); save(); return { ok: true, me: meView(m), _cookie: memberCookie(req, m) };
   },
@@ -176,7 +187,7 @@ const api = {
   'GET /api/me': req => {
     const m = needMember(req), who = i => store.members.find(x => x.id === i);
     return { me: meView(m), news: m.news || null,
-      invites: store.requests.filter(r => r.date >= vnDay() && r.status !== 'cancelled' && r.models?.some(c => c.id === m.id)).map(r => ({ id: r.id, by: who(r.member)?.name || r.name, insta: who(r.member)?.insta || '', date: r.date, venue: r.venue, other: r.other, theme: r.theme, answer: r.models.find(c => c.id === m.id).answer })),
+      invites: store.requests.filter(r => r.date >= vnDay() && r.status !== 'cancelled' && r.models?.some(c => c.id === m.id)).map(r => ({ id: r.id, by: who(r.member)?.name || r.name, insta: who(r.member)?.insta || '', date: r.date, venue: r.venue, other: r.other, theme: r.theme, fee: PRICE.modelFee, answer: r.models.find(c => c.id === m.id).answer })),
       requests: store.requests.filter(r => r.member === m.id).slice(-20).reverse().map(r => ({ id: r.id, date: r.date, venue: r.venue, other: r.other, status: r.status, price: r.price, models: chosen(r) })),
       joined: store.signups.filter(s => s.member === m.id && s.status !== 'cancelled' && (s.date || '') >= vnDay()).map(s => ({ event: s.event, date: s.date })) };
   },
@@ -193,9 +204,9 @@ const api = {
     if (limited('s' + ip, 8, 36e5)) throw new Bad('slow-down', 429);
     const b = await body(req); if (b.website) return { ok: true };
     const e = store.events.find(x => x.id === b.event), dates = e ? datesOf(e) : [], date = b.date || dates[0]; if (!dates.includes(date)) throw new Bad('invalid:event', 404);
-    if (!left(e, date)) throw new Bad('full', 409);
     if (!['photographer', 'model', 'friend'].includes(b.role)) throw new Bad('invalid:role');
-    const s = { id: id(), at: new Date().toISOString(), status: 'new', event: e.id, date, role: b.role, dress: !!b.dress, name: text(b.name, 80, 'name', true), contact: text(b.contact, 120, 'contact', true), price: PRICE.person + (b.dress ? PRICE.dress : 0), ...(memberOf(req) ? { member: memberOf(req).id } : {}) };
+    if (b.role !== crewRole(e.kind) && !left(e, date)) throw new Bad('full', 409);
+    const s = { id: id(), at: new Date().toISOString(), status: 'new', event: e.id, date, role: b.role, dress: !!b.dress, name: text(b.name, 80, 'name', true), contact: text(b.contact, 120, 'contact', true), price: seat(e, b.role, b.dress), ...(memberOf(req) ? { member: memberOf(req).id } : {}) };
     store.signups.push(s); save(); return { ok: true, price: s.price, date, left: left(e, date) };
   },
   'POST /api/login': async (req, ip) => {
@@ -217,7 +228,7 @@ const admin = {
     fs.writeFileSync(path.join(UP, n + '.jpg'), buf); store.swaps[slot] = { src: `/uploads/${n}.jpg`, w, h, by: text(q.get('by'), 120) }; save(); dropFile(old); return { ok: true, photo: store.swaps[slot] };
   },
   'POST /api/admin/site-photo/reset': async req => { const b = await body(req); if (!slotOf.has(b.slot)) throw new Bad('invalid:slot'); const old = store.swaps[b.slot]?.src; delete store.swaps[b.slot]; save(); dropFile(old); return { ok: true }; },
-  'GET /api/admin': () => ({ members: store.members.map(m => ({ ...meView(m), at: m.at })).reverse(), requests: store.requests.map(r => ({ ...r, models: chosen(r) })).reverse(), signups: [...store.signups].reverse(), events: store.events, swaps: store.swaps, eye: eyeList(), ui: store.ui || 'v1', photos: [...store.photos].reverse().map(pubPhoto) }),
+  'GET /api/admin': () => ({ sales: sales(), members: store.members.map(m => ({ ...meView(m), at: m.at, terms: m.terms?.at || '' })).reverse(), requests: store.requests.map(r => ({ ...r, models: chosen(r) })).reverse(), signups: [...store.signups].reverse(), events: store.events, swaps: store.swaps, eye: eyeList(), ui: store.ui || 'v1', photos: [...store.photos].reverse().map(pubPhoto) }),
   'POST /api/admin/ui': async req => { const b = await body(req); if (!['v1', 'v2', 'v3'].includes(b.ui)) throw new Bad('invalid:ui'); store.ui = b.ui; save(); return { ok: true, ui: store.ui }; },
   // the whole list, in order; { reset: true } goes back to the original photos
   'POST /api/admin/eye': async req => {
@@ -244,9 +255,10 @@ const admin = {
   'POST /api/admin/events': async req => {
     const b = await body(req), t = text(b.title, 90, 'title', true); if (!['pro', 'friends'].includes(b.kind)) throw new Bad('invalid:kind');
     if (!b.venue) throw new Bad('missing:venue'); if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time || '')) throw new Bad('invalid:time');
-    const e = { id: id(), ...(b.weekly ? { weekly: true } : {}), ...(b.addr ? { addr: text(b.addr, 160) } : {}), kind: b.kind, venue: venue(b.venue), date: day(b.date, 'date'), time: b.time, places: int(b.places, 1, 200, 'places'), en: t, vi: text(b.titleVi, 90) || t };
+    const e = { id: id(), ...(b.weekly ? { weekly: true } : {}), ...(b.addr ? { addr: text(b.addr, 160) } : {}), kind: b.kind, crew: int(b.crew || 1, 1, 20, 'crew'), venue: venue(b.venue), date: day(b.date, 'date'), time: b.time, places: int(b.places, 1, 200, 'places'), en: t, vi: text(b.titleVi, 90) || t };
     const first = datesOf(e)[0]; if (first <= vnDay(3)) e.told = [first]; store.events.push(e); return { ok: true, told: tellEvent(e, first) };
   },
+  'POST /api/admin/events/crew': async req => { const b = await body(req), e = store.events.find(x => x.id === b.id); if (!e) throw new Bad('not-found', 404); e.crew = int(b.crew, 1, 20, 'crew'); save(); return { ok: true }; },
   'POST /api/admin/events/delete': async req => { const b = await body(req); if (store.signups.some(s => s.event === b.id && s.status !== 'cancelled' && (s.date || vnDay()) >= vnDay())) throw new Bad('has-signups', 409); store.events = store.events.filter(e => e.id !== b.id); save(); return { ok: true }; },
   // Raw JPEG body, details in the query. The phone shrinks the picture first, which also drops its GPS data.
   'POST /api/admin/photos': async (req, ip, q) => {
@@ -267,7 +279,7 @@ function page(req, res, p) {
   const html = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace('content="/photos/l/A41.jpg"', `content="${SITE_URL}${pic}"`).replace('og:title" content="Saigon Photo Shoot"', `og:title" content="${title}"`);
   res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache' }); res.end(req.method === 'HEAD' ? undefined : html);
 }
-const PAGES = /^\/(venues|events|organise|shoots|account|model-shoot|shoots\/[\w-]+|people\/[\w-]+|credits)?$/;
+const PAGES = /^\/(venues|events|organise|shoots|account|model-shoot|terms|shoots\/[\w-]+|people\/[\w-]+|credits)?$/;
 function send(req, res, file, code = 200) {
   fs.stat(file, (e, st) => {
     if (e || !st.isFile()) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
