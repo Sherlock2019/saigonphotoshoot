@@ -371,7 +371,7 @@ const admin = {
   'POST /api/admin/photos/delete': async req => { const b = await body(req), p = store.photos.find(x => x.id === b.id); if (!p) throw new Bad('not-found', 404); store.photos = store.photos.filter(x => x !== p); save(); fs.rmSync(path.join(UP, p.id + '.jpg'), { force: true }); return { ok: true }; },
 };
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.wav': 'audio/wav' };
 // Facebook reads these tags without running the page's script.
 const SITE_URL = process.env.SITE_URL || `http://localhost:${PORT}`;
 function page(req, res, p) {

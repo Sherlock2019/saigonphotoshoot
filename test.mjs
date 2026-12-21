@@ -169,6 +169,7 @@ try {
     const c = await book(p, { role: 'photographer', n: 3 }); is('the price still steps down', c.price === 1440000 && (await bk(a)).price === 1060000); const rp = await row(p); is('half of the extra to the models', rp.share === 600000 && rp.cost === 1100000 && rp.keep === rp.paid - 1100000);
     const f = await mk('friends', 1), fg = await book(f, { role: 'friend', n: 4 }); is('friends’ event, 1 extra hour for 4', fg.price === 1600000 && (await row(f)).share === 200000 && (await row(f)).cost === 500000); is('too long an event refused', (await post('/api/admin/events', { title: 'X', kind: 'pro', venue: 'nham', date: day9, time: '10:00', places: 5, extra: 6 }, H)).status === 400);
     const fp = path.join(dir, 'store.json'), s = JSON.parse(fs.readFileSync(fp)), ids = [p.id, f.id]; s.events = s.events.filter(e => !ids.includes(e.id)); s.signups = s.signups.filter(x => !ids.includes(x.event)); fs.writeFileSync(fp, JSON.stringify(s)); await new Promise(r => setTimeout(r, 30)); }
+  { const r = await fetch(B + '/shutter.wav'); is('shutter sound is served', r.status === 200 && r.headers.get('content-type') === 'audio/wav' && (await r.arrayBuffer()).byteLength < 40000); }
   // a second copy on the same data, as during a deploy
   const two = spawn(process.execPath, ['server.mjs'], { cwd: import.meta.dirname, env: { ...process.env, MAIL_TEST: '4467', PORT: 4498, HOST: '127.0.0.1', DATA_DIR: dir, ADMIN_PASSWORD: 'test-only' } });
   try {

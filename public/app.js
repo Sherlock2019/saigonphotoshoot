@@ -1,5 +1,5 @@
 import { PEOPLE, SHOOTS, STYLE, HOME } from '/slots.mjs';
-import { shutterSound } from '/sound.mjs';
+import { shutterSound, loadSound } from '/sound.mjs';
 import { extraEach, quote, seat, crewRole, crewFee, perPhotographer, perFriend } from '/price.mjs';
 import { eye, paint, start, photosAre } from '/eye.mjs';
 // Saigon Photo Shoot: pages, languages, map, forms.
@@ -91,7 +91,7 @@ const heard = () => ac?.state === 'running' && !quiet;
 const sndBtn = () => `<button class="mv snd" data-snd aria-label="${t(heard() ? 'sndOff' : 'sndOn')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/>${heard() ? '<path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/>' : '<path d="m16 9.500 5 5m0-5-5 5"/>'}</svg></button>`;
 const drawSnd = () => { const b = $('.snd'); if (b) { const f = document.activeElement === b; b.outerHTML = sndBtn(); if (f) $('.snd').focus({ preventScroll: true }); } };
 const snap = () => { if (heard() && location.pathname === '/' && !document.hidden) shutterSound(ac); };
-const wake = () => { was = ac?.state === 'running'; if (was) return; try { ac ||= new AudioContext(); ac.resume().then(drawSnd, () => {}); } catch {} };
+const wake = () => { was = ac?.state === 'running'; if (was) return; try { ac ||= new AudioContext(); loadSound(ac); ac.resume().then(drawSnd, () => {}); } catch {} };
 addEventListener('click', wake, true); addEventListener('keydown', wake, true);
 const lastHd = () => `<div class="hd"><div><h2>${t('last')}</h2><p>${t('lastP')}</p></div><div class="arrows">${motionBtn()}<button data-go="-1" aria-label="←">←</button><button data-go="1" aria-label="→">→</button></div></div>`;
 const steps = [...P.tiers].reverse(), num = n => n.toLocaleString('en-US'), dmy = d => d.split('-').reverse().join('/');

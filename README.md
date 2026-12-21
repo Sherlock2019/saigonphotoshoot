@@ -1,6 +1,6 @@
 # Saigon Photo Shoot
 
-The website that organises photo shoots in Ho Chi Minh City. Repository: `saigonphotoshoot` (local folder `Eventlifephoto`). Its companion, the photo-map app, lives in `StreetEye`.
+The website that organises photo shoots in Ho Chi Minh City. Repository: `saigonphotoshoot`. Its companion, the photo-map app, lives in `StreetEye`.
 
 ## WHY
 
@@ -49,7 +49,7 @@ Business model options are in [docs/PLAN.md](docs/PLAN.md).
 - `server.mjs`: Node.js, no dependencies. Prices are decided here (`PRICE`).
 - `public/app.js`, `public/style.css`: the pages and all texts in both languages.
 - `public/admin.html`: the organiser's page.
-- `public/sound.mjs`: the shutter sound on the home page, made in the browser (it starts after the visitor's first click, and has a mute button).
+- `public/sound.mjs`: the shutter sound on the home page (`public/shutter.wav`, a real SLR recorded by Smial, Wikimedia Commons, CC0; it starts after the visitor's first click, and has a mute button).
 - `public/eye.mjs`: the eye and its shutter. Preview a home design with `/?ui=v1`, `v2` or `v3`.
 - `public/sw.js`: phone alerts (Web Push, no outside account). The keys are made on first start in `data/push-key.json` and `data/member-secret.txt`: keep them in the backup, or members must turn alerts on and sign in again.
 - `public/slots.mjs`: every picture spot on the site. The admin's replacements are kept in `data/`, so a deploy never overwrites them.
