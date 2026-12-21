@@ -5,8 +5,8 @@ export const PRICE = {
   friendsMin: 2,
   extraPhotographer: 300000, // friends' shoot, each photographer after the first
   dress: 100000,
-  hours: 3, // every shoot lasts this long; included in the price
-  extraHour: 100000, // each further hour, per participant (people on a friends' shoot, photographers on a model shoot)
+  hours: 3, // a shoot lasts this long; included in the price
+  extraHour: 100000, // each further hour, per paying customer, on every kind of event (a special event gets its price from the organiser)
   extraMax: 5,
   extraShare: .5, // of the extra-hour money: to the paid photographers (friends' shoot) or models (model shoot); the rest is the organiser's
   tiers: [[9, 240000], [7, 260000], [5, 280000], [4, 300000], [3, 400000]], // pro shoot with one model: from N photographers, each pays
@@ -35,8 +35,10 @@ export function quote({ kind, people, photographers, models, dresses, extra = 0 
 }
 // what the paid side gets together for the extra hours of a private request
 export const extraPay = r => r.kind === 'special' ? 0 : Math.max(0, (r.hours || PRICE.hours) - PRICE.hours) * PRICE.extraHour * PRICE.extraShare * (r.kind === 'model' ? r.photographers : r.people);
+// extra hours of a public event, per paying customer
+export const extraEach = e => Math.max(0, (e.hours || PRICE.hours) - PRICE.hours) * PRICE.extraHour;
 // a place at a public event; crew = paid models (pro) or paid photographers (friends)
 export const crewRole = kind => kind === 'friends' ? 'photographer' : 'model';
 export const crewFee = kind => kind === 'friends' ? PRICE.photographerFee : PRICE.modelFee;
 // n = how many people this booking is for, dresses = how many they rent, photographers = how many will be there, these included; below 4 the normal price applies until everyone is asked
-export const seat = (e, role, dresses, photographers = 0, n = 1) => role === crewRole(e.kind) ? 0 : n * (e.kind === 'friends' ? PRICE.person : perPhotographer(Math.max(PRICE.proFull, role === 'photographer' ? photographers : 0), e.crew || 1)) + PRICE.dress * +dresses;
+export const seat = (e, role, dresses, photographers = 0, n = 1) => role === crewRole(e.kind) ? 0 : n * ((e.kind === 'friends' ? PRICE.person : perPhotographer(Math.max(PRICE.proFull, role === 'photographer' ? photographers : 0), e.crew || 1)) + extraEach(e)) + PRICE.dress * +dresses;
