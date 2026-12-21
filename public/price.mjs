@@ -3,7 +3,7 @@ export const PRICE = {
   person: 300000, // one place at a public friends' event
   friends: [[7, 250000], [4, 300000], [3, 400000], [2, 500000]], // friendly shooting: from N people, each pays; one photographer included
   friendsMin: 2,
-  extraPhotographer: 300000, // friends' shoot, each photographer after the first
+  extraPhotographer: 300000, // friends' shoot, each photographer after the first, per person
   dress: 100000,
   hours: 3, // a shoot lasts this long; included in the price
   extraHour: 100000, // each further hour, per paying customer, on every kind of event (a special event gets its price from the organiser)
@@ -28,7 +28,7 @@ export function perPhotographer(photographers, models) {
 export const perFriend = people => (PRICE.friends.find(t => people >= t[0]) || PRICE.friends.at(-1))[1];
 // a private request: lines = [what, how many, unit price]
 export function quote({ kind, people, photographers, models, dresses, extra = 0 }) {
-  const lines = kind === 'model' ? [['pro', photographers, perPhotographer(photographers, models)]] : [['people', people, perFriend(people)], ['extra', photographers - 1, PRICE.extraPhotographer]];
+  const lines = kind === 'model' ? [['pro', photographers, perPhotographer(photographers, models)]] : [['people', people, perFriend(people)], ['extra', (photographers - 1) * people, PRICE.extraPhotographer]];
   lines.push(['hour', extra && (kind === 'model' ? photographers : people), PRICE.extraHour * extra], ['dress', dresses, PRICE.dress]);
   const used = lines.filter(l => l[1] > 0);
   return { lines: used, total: used.reduce((a, [, n, u]) => a + n * u, 0) };
