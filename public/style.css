@@ -128,3 +128,21 @@ dialog .bd{padding:18px}#toast,.pvb{bottom:calc(16px + env(safe-area-inset-botto
 @media(max-width:350px){#top{gap:0 6px}#top nav{font-size:13px}.logo .eye{width:40px}}
 @media(max-width:600px){.plist{padding:12px 14px;margin-bottom:14px}.plist h3{margin-bottom:4px}.plist dl>div{padding:6px 8px;margin:0 -8px;font-size:14px;gap:12px}.rule{padding:10px 14px;margin-bottom:16px;font-size:13.500px}.terms{gap:7px;font-size:14px;margin:8px 0}.tbox{padding:12px 14px}}
 @media(max-width:600px){.ptab{font-size:14px;margin-bottom:8px}.ptab th,.ptab td{padding:6px 4px}.plist .pr{font-size:13.500px;margin-top:8px}.bkb{gap:14px}#top nav{gap:0 10px}#top nav .lg{display:none}#top nav a:first-letter{text-transform:uppercase}}
+
+/* radio tuner in the header, right of the logo (owner, 23 Dec 2026, red box): play, station, country, station list, volume */
+#top .logo{margin-right:0}
+#radio{flex:0 1 460px;min-width:190px;margin-right:auto;display:flex;align-items:center;gap:8px;padding:4px 10px 4px 4px;border:1px solid #d9a44166;border-radius:99px;background:#ffffff12;container-type:inline-size;color:#fff}
+#radio .rd-play{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:var(--brass);color:var(--deep);font-size:15px;font-weight:900;cursor:pointer;display:grid;place-items:center;padding:0}
+#radio .rd-play:hover{background:#ecbd5c}#radio .rd-play:focus-visible,#radio select:focus-visible,#radio .rd-vol:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#radio .rd-nom{flex:0 1 120px;min-width:0;display:grid;line-height:1.15}
+#radio .rd-nom b,#radio .rd-nom small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#radio .rd-nom b{font-size:13px}#radio .rd-nom small{font-size:11px;opacity:.8}
+#radio select{flex:1 1 0;min-width:0;height:32px;min-height:0;margin:0;border:1px solid #ffffff33;border-radius:10px;background:var(--deep);color:#fff;font-weight:500;font-size:13px;line-height:1.2;font-family:inherit;padding:2px 6px}
+#radio .rd-pays{flex:0 1 110px}
+#radio .rd-vol{flex:0 0 70px;width:70px;accent-color:var(--brass)}
+/* tight header: the volume goes first, then the station name (the station list shows it too); the country list stays as long as possible */
+@container (max-width:420px){#radio .rd-vol{display:none}}
+@container (max-width:340px){#radio .rd-nom{display:none}}
+@container (max-width:220px){#radio .rd-pays{display:none}}
+/* phones and tablets: the full tuner on its own row under the logo line, above the menu */
+@media(max-width:860px){#radio{order:2;flex:1 1 100%;margin:2px 0 6px}#top nav{order:3}}
