@@ -154,4 +154,14 @@ dialog .bd{padding:18px}#toast,.pvb{bottom:calc(16px + env(safe-area-inset-botto
 #top .logo .eye{width:min(210px,calc(100vw - 236px));margin:-6px 0 -4px -4px}
 .hero .big .eye{display:none}
 .hero .big{margin-top:56px;min-height:44px}
+/* (23 Dec, 2nd screenshot) the eye in the middle of the header: account/install left, eye centre, language right;
+   « Saigon Photo Shoot » moves down, under the sentence and just above the buttons */
+#top .tools{order:-1;flex:1 1 0;min-width:0}
+#top .logo{order:0;flex:none;margin:0}
+#top .logo .eye{width:min(210px,calc(100vw - 228px));margin:-6px 0 -4px}
+#top .lang{order:1;flex:1 1 0;min-width:0;display:flex;justify-content:flex-end}
+.hero .in{display:flex;flex-direction:column}
+.hero .in>.big{order:-2}
+.hero .in>p{order:-1;margin:0 0 16px}
+.hero h1{margin-bottom:18px}
 }
