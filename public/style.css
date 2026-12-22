@@ -146,3 +146,12 @@ dialog .bd{padding:18px}#toast,.pvb{bottom:calc(16px + env(safe-area-inset-botto
 @container (max-width:220px){#radio .rd-pays{display:none}}
 /* phones and tablets: the full tuner on its own row under the logo line, above the menu */
 @media(max-width:860px){#radio{order:2;flex:1 1 100%;margin:2px 0 6px}#top nav{order:3}}
+
+/* phones and tablets (owner, 23 Dec 2026, screenshot: arrow from the hero eye to the crossed-out header logo): the big blinking
+   eye with its photo IS the header logo; no « Saigon Photo Shoot » text there; the hero keeps only its motion button */
+@media(max-width:860px){
+#top .logo span{display:none}
+#top .logo .eye{width:min(210px,calc(100vw - 236px));margin:-6px 0 -4px -4px}
+.hero .big .eye{display:none}
+.hero .big{margin-top:56px;min-height:44px}
+}
