@@ -286,6 +286,8 @@
   "instT": "Installez l’app Saigon Photo Shoot",
   "instP": "Gratuite, sur l’écran d’accueil, ouverte d’un geste.",
   "instB": "Installer",
+  "instX": "Ouverture de Chrome, où l’app peut s’installer. Si rien ne se passe, ouvrez le menu ⋮ en haut, choisissez « Ouvrir dans le navigateur », puis touchez Installer.",
+  "instXi": "Ce navigateur ne peut pas installer d’app. Ouvrez le menu en haut, choisissez « Ouvrir dans Safari », puis touchez Partager et « Sur l’écran d’accueil ».",
   "ios": "Sur iPhone : ouvrez cette page dans Safari, touchez Partager, puis « Sur l’écran d’accueil ». Sur Android : ouvrez le menu du navigateur, puis « Installer l’application ».",
   "close": "Fermer",
   "lost": "Cette page n’existe pas",
