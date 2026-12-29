@@ -192,7 +192,7 @@ function render(keep) {
   if (a === 'venues') venuesInit(); if (a === 'organise' || a === 'model-shoot') orgInit(); if (a === 'special') specialInit(); if (a === 'account') accInit(); if (a === 'booking') bookInit(b);
   if (!keep) scrollTo({ top: 0, behavior: 'instant' });
 }
-function go(u) { history.pushState(0, '', u); render(); refresh(); $('#main').focus({ preventScroll: true }); }
+function go(u) { if (newer && !$('#dlg').open && !picked.size && typed !== location.pathname) { location.href = u; return; } history.pushState(0, '', u); render(); refresh(); $('#main').focus({ preventScroll: true }); }
 addEventListener('keydown', e => { const m = $('#lm'); if (!m || m.hidden) return; const b = [...m.children], i = b.indexOf(document.activeElement);
   if (e.key === 'Escape') { openLangs(false); $('[data-langs]').focus(); } else if (e.key === 'Tab') openLangs(false);
   else { const to = { ArrowDown: (i + 1) % b.length, ArrowUp: (i - 1 + b.length) % b.length, Home: 0, End: b.length - 1 }[e.key]; if (to !== undefined) { e.preventDefault(); b[to].focus(); } } });
@@ -312,7 +312,7 @@ function specialInit() {
 }
 // the organiser changed the prices while this form was open: show the new ones, keep what was typed
 const freshPrices = async () => { newPrices((await (await fetch('/api/site')).json()).price); };
-let typed = ''; // the page where the visitor has started to fill in a form
+let newer = false, typed = ''; // typed: the page where the visitor has started to fill in a form
 document.addEventListener('input', e => { if (e.target.closest('form')) typed = location.pathname; });
 function orgInit() {
   modsInit();
@@ -403,9 +403,9 @@ start(SITE.eye || [], () => !still, snap);
 // A page left open follows the admin's changes: design, photos, events. Never while someone fills in a form.
 // The price list follows even on the page with the form, what was typed stays. After a new version of the site the page
 // loads itself again, once, but not with a window open, the radio on, models chosen or a form started.
-const REL = SITE.rel;
+const REL = SITE.rel; // newer: a new version waits for the next page the visitor opens, so that the radio is not cut
 function newVersion(rel) {
-  if (!rel || !REL || rel === REL || $('#dlg').open || [...document.querySelectorAll('audio')].some(a => !a.paused) || picked.size || typed === location.pathname) return false;
+  if (!rel || !REL || rel === REL || (newer = true) && $('#dlg').open || [...document.querySelectorAll('audio')].some(a => !a.paused) || picked.size || typed === location.pathname) return false;
   try { if (sessionStorage.getItem('rel') === rel) return false; sessionStorage.setItem('rel', rel); } catch { return false; }
   location.reload(); return true;
 }

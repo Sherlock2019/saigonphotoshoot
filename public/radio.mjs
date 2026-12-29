@@ -2,6 +2,8 @@
 // Stations come from Radio Browser (open directory, no key); the stream goes from the station straight to the visitor's device,
 // never through our server. One element, made once: the header is rebuilt on every page, so the same player is put back
 // and the music does not stop.
+// Owner, 29 Dec 2026: the radio starts by itself. A browser that forbids sound before a gesture gets it at the first tap, click or key.
+// Paused by the visitor, it stays paused for this visit; one tab plays at a time; never inside a frame (previews of the admin).
 const API = ['https://all.api.radio-browser.info', 'https://de1.api.radio-browser.info', 'https://de2.api.radio-browser.info'];
 // official https MP3 streams, used only when the directory cannot be reached, so the radio always plays something
 const SECOURS = [['RMC', 'https://audio.bfmtv.com/rmcradio_128.mp3'], ['France Inter', 'https://icecast.radiofrance.fr/franceinter-midfi.mp3'], ['FIP', 'https://icecast.radiofrance.fr/fip-midfi.mp3'], ['franceinfo', 'https://icecast.radiofrance.fr/franceinfo-midfi.mp3']].map(([n, u]) => ({ n, u }));
@@ -56,14 +58,25 @@ export function radio(lang) {
     const vus = new Set(); liste = [...(courante && !au.paused ? [courante] : []), ...l].filter(s => !vus.has(s.u) && vus.add(s.u));
     if (!courante || au.paused) { const garde = mem.get('radio-st'); choisir(liste.find(s => s.u === garde) || liste[0] || SECOURS[0]); }
     remplir(); };
-  const jouer = () => { if (!courante) return; if (au.src !== courante.u) au.src = courante.u; au.volume = +vol.value; montrer('conn');
-    au.play().then(() => { bt.textContent = '⏸'; montrer('live'); labels(); }).catch(() => montrer('fail')); };
-  const pause = () => { au.pause(); bt.textContent = '▶'; montrer('paused'); labels(); };
-  bt.onclick = () => au.paused ? jouer() : pause();
+  const GESTES = ['pointerup', 'click', 'keydown', 'touchend'], visite = { stop: () => { try { return !!sessionStorage.getItem('radio-stop'); } catch { return false; } }, set: on => { try { on ? sessionStorage.setItem('radio-stop', '1') : sessionStorage.removeItem('radio-stop'); } catch {} } };
+  let essai = 0, canal = null; try { canal = new BroadcastChannel('sps-radio'); canal.onmessage = () => { desarmer(); if (!au.paused) pause(); }; } catch {}
+  const arret = k => { au.pause(); bt.textContent = '▶'; montrer(k); labels(); };
+  // reste: how many other stations may be tried when this one does not answer (only when nobody chose it)
+  const jouer = (reste = 0) => { if (!courante) return; const moi = ++essai; if (au.src !== courante.u) au.src = courante.u; au.volume = +vol.value; montrer('conn');
+    const rate = e => { if (moi !== essai) return; clearTimeout(to); if (e?.name === 'NotAllowedError') { arret('tap'); return armer(); }
+      const i = liste.findIndex(s => s.u === courante.u), s = reste > 0 && liste[i + 1]; if (s) { choisir(s); remplir(); return jouer(reste - 1); } essai++; arret('fail'); };
+    const to = reste > 0 ? setTimeout(rate, 9000) : 0;
+    au.play().then(() => { clearTimeout(to); if (moi !== essai) return; desarmer(); bt.textContent = '⏸'; montrer('live'); labels(); canal?.postMessage('play'); }, rate); };
+  const pause = () => { essai++; arret('paused'); };
+  const geste = e => { if (e.key === 'Escape' || bt.contains(e.target)) return; if (au.paused) jouer(4); };
+  function armer() { for (const g of GESTES) addEventListener(g, geste, true); }
+  function desarmer() { for (const g of GESTES) removeEventListener(g, geste, true); }
+  const auto = () => { if (self !== top || visite.stop() || !au.paused) return; if (document.hidden) return document.addEventListener('visibilitychange', auto, { once: true }); jouer(4); };
+  bt.onclick = () => { desarmer(); const on = au.paused; visite.set(!on); on ? jouer() : pause(); };
   vol.oninput = () => { au.volume = +vol.value; };
-  sel.onchange = () => { const s = liste[+sel.value]; if (s) { choisir(s); jouer(); } };
+  sel.onchange = () => { const s = liste[+sel.value]; if (s) { visite.set(false); choisir(s); jouer(); } };
   pays.onchange = () => { mem.set('radio-pays', pays.value); charger(); };
-  au.onerror = () => { if (au.getAttribute('src')) montrer('fail'); };
-  labels(); montrer('tap'); charger();
+  au.onerror = () => { if (etat === 'live') arret('fail'); }; // cut while playing; a station that does not start is handled in jouer
+  labels(); montrer('tap'); charger().then(auto);
   return el;
 }
