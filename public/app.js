@@ -192,7 +192,7 @@ function render(keep) {
   if (a === 'venues') venuesInit(); if (a === 'organise' || a === 'model-shoot') orgInit(); if (a === 'special') specialInit(); if (a === 'account') accInit(); if (a === 'booking') bookInit(b);
   if (!keep) scrollTo({ top: 0, behavior: 'instant' });
 }
-function go(u) { history.pushState(0, '', u); render(); $('#main').focus({ preventScroll: true }); }
+function go(u) { history.pushState(0, '', u); render(); refresh(); $('#main').focus({ preventScroll: true }); }
 addEventListener('keydown', e => { const m = $('#lm'); if (!m || m.hidden) return; const b = [...m.children], i = b.indexOf(document.activeElement);
   if (e.key === 'Escape') { openLangs(false); $('[data-langs]').focus(); } else if (e.key === 'Tab') openLangs(false);
   else { const to = { ArrowDown: (i + 1) % b.length, ArrowUp: (i - 1 + b.length) % b.length, Home: 0, End: b.length - 1 }[e.key]; if (to !== undefined) { e.preventDefault(); b[to].focus(); } } });
@@ -421,4 +421,5 @@ async function refresh() {
   } catch {} asking = false;
 }
 for (const e of ['focus', 'pageshow', 'online']) addEventListener(e, refresh);
-document.addEventListener('visibilitychange', refresh); setInterval(refresh, 20000);
+document.addEventListener('visibilitychange', refresh); setInterval(refresh, 20000); addEventListener('popstate', refresh);
+try { new BroadcastChannel('sps').onmessage = refresh; } catch {} // the admin, in another tab of this browser, has just saved

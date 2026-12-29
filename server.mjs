@@ -75,7 +75,12 @@ function checkLogin(user, pw) {
   }
   return crypto.timingSafeEqual(sha(pw), sha(password)) && u === 'admin';
 }
-const sessions = new Map();
+// Who is signed in as admin: in a file, so that a new version of the site (or the other copy) does not sign the organiser out.
+// Only a fingerprint of each key is kept; a new admin password ends them all.
+const SESS = path.join(DATA, 'admin-sessions.json'), print = t => sha(t).toString('hex');
+const loginNow = () => print('login:' + (!process.env.ADMIN_PASSWORD && fs.existsSync(ADM) ? fs.readFileSync(ADM, 'utf8') : password)).slice(0, 16);
+const readSessions = () => { try { return JSON.parse(fs.readFileSync(SESS, 'utf8')); } catch { return {}; } };
+function saveSessions(change) { const l = Object.fromEntries(Object.entries(readSessions()).filter(([, s]) => s.exp > Date.now())), t = `${SESS}.${process.pid}.tmp`; change(l); fs.writeFileSync(t, JSON.stringify(l), { mode: 0o600 }); fs.renameSync(t, SESS); }
 const hits = new Map();
 function limited(key, max, ms) { const t = Date.now(), a = (hits.get(key) || []).filter(x => t - x < ms); a.push(t); hits.set(key, a); if (hits.size > 5000) hits.clear(); return a.length > max; }
 
@@ -89,7 +94,7 @@ const id = () => crypto.randomBytes(5).toString('hex');
 async function raw(req, max) { const b = []; let n = 0; for await (const c of req) { n += c.length; if (n > max) throw new Bad('too-big', 413); b.push(c); } sync(); return Buffer.concat(b); }
 async function body(req) { if (!/^application\/json/.test(req.headers['content-type'] || '')) throw new Bad('json-only', 415); try { return JSON.parse(await raw(req, 20000)) || {}; } catch (e) { throw e instanceof Bad ? e : new Bad('bad-json'); } }
 const cookie = req => /(?:^|; )sps=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
-const isAdmin = req => { const s = sessions.get(cookie(req)); return !!s && s > Date.now(); };
+const isAdmin = req => { const c = cookie(req), l = c && readSessions(), k = c && print(c), s = c && Object.hasOwn(l, k) && l[k]; return !!s && s.exp > Date.now() && s.login === loginNow(); };
 // a weekly event offers its next four dates; any other event has one
 const datesOf = e => {
   if (!e.weekly) return e.date >= vnDay() ? [e.date] : [];
@@ -312,7 +317,7 @@ function byHand(r) { return r.kind === 'special' || !!r.quote; }
 function samePrices(b) { if (b.v !== undefined && b.v !== PRICE.v) throw new Bad('new-prices', 409); }
 const toVote = r => { const e = r.event && store.events.find(x => x.id === r.event); return !e || !voters(e, dateOf(r)).includes(r) ? [] : store.signups.filter(s => s.status === 'waiting' && s.event === e.id && dateOf(s) === dateOf(r) && !s.votes[r.id]); };
 function byKey(k) { const r = k && [...store.signups, ...store.requests].find(x => x.key === k); if (!r) throw new Bad('not-found', 404); return r; }
-function adminCookie(req) { const t = crypto.randomBytes(24).toString('base64url'); sessions.set(t, Date.now() + 30 * 864e5); return `sps=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`; }
+function adminCookie(req) { const t = crypto.randomBytes(24).toString('base64url'); saveSessions(l => { l[print(t)] = { exp: Date.now() + 30 * 864e5, login: loginNow() }; }); return `sps=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`; }
 function removeMember(m) { store.members = store.members.filter(x => x !== m); save(); (m.photos || []).forEach(dropFile); }
 const jpeg = async req => { const b = await raw(req, 12e6); if (b.length < 100 || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) throw new Bad('jpeg-only', 415); return b; };
 const dropFile = src => src && fs.rmSync(path.join(UP, path.basename(src)), { force: true });
@@ -349,7 +354,7 @@ const admin = {
   },
   'POST /api/admin/members/delete': async req => { const b = await body(req), m = store.members.find(x => x.id === b.id); if (!m) throw new Bad('not-found', 404); removeMember(m); return { ok: true }; },
   'POST /api/admin/members/password': async req => { const b = await body(req), m = store.members.find(x => x.id === b.id); if (!m) throw new Bad('not-found', 404); const pw = crypto.randomInt(1e7, 1e8).toString(); setPw(m, pw); save(); return { ok: true, password: pw }; },
-  'POST /api/admin/logout': req => { sessions.delete(cookie(req)); return { ok: true }; },
+  'POST /api/admin/logout': req => { const c = cookie(req); saveSessions(l => { delete l[print(c)]; }); return { ok: true }; },
   'POST /api/admin/status': async req => {
     const b = await body(req), r = (b.kind === 'signup' ? store.signups : store.requests).find(x => x.id === b.id); if (!r) throw new Bad('not-found', 404);
     if (b.status !== undefined) { if (!STATUS.includes(b.status)) throw new Bad('invalid:status'); r.status = b.status; }
