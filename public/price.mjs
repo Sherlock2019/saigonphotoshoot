@@ -2,9 +2,9 @@
 // These are the first prices. The organiser changes them in the admin (Pricing); setPrices() then puts the saved ones in PRICE.
 export const PRICE = {
   person: 300000, // one place at a public friends' event
-  friends: [[7, 250000], [4, 300000], [3, 400000], [2, 500000]], // friendly shooting: from N people, each pays; one photographer included
+  friends: [[7, 250000, 350000, 450000], [4, 300000, 400000, 500000], [3, 400000, 500000, 600000], [2, 500000, 600000, 700000]], // friendly shooting: from N people, each pays with 1, 2 or 3 photographers
   friendsMin: 2,
-  extraPhotographer: 100000, // friends' shoot, each photographer after the first, per person
+  extraPhotographer: 100000, // friends' shoot, each photographer after the third, per person
   dress: 100000,
   hours: 3, // a shoot lasts this long; included in the price
   extraHour: 100000, // each further hour, per paying customer, on every kind of event (a special event gets its price from the organiser)
@@ -24,18 +24,21 @@ export const FIRST = structuredClone(PRICE);
 // what the organiser can change: [name, lowest, highest, step]
 export const EDITABLE = [['person', 1000, 1e8, 1000], ['extraPhotographer', 0, 1e8, 1000], ['dress', 0, 1e8, 1000], ['extraHour', 0, 1e8, 1000], ['extraModel', 0, 1e8, 1000], ['late', 0, 1e8, 1000], ['modelFee', 0, 1e8, 1000], ['photographerFee', 0, 1e8, 1000], ['hours', 1, 12, 1], ['extraShare', 0, 1, .01]];
 export const LISTS = [['friends', FIRST.friendsMin, 60], ['tiers', FIRST.proMin, 20]]; // the first line keeps its number of people; the others go up to the last number
-export const setPrices = saved => Object.assign(PRICE, structuredClone(FIRST), { v: 0 }, structuredClone(saved || {}));
+// a line [people, price] without the prices for 2 and 3 photographers gets them from extraPhotographer
+const full = p => { p.friends = p.friends.map(([n, one, two = one + p.extraPhotographer, three = two + p.extraPhotographer]) => [n, one, two, three]); return p; };
+export const setPrices = saved => full(Object.assign(PRICE, structuredClone(FIRST), { v: 0 }, structuredClone(saved || {})));
 // the saved form of a price list, or an Error naming the wrong field
 export function checkPrices(o) {
   const out = {}, bad = k => { throw new Error(k); }, num = (v, min, max, step, k) => typeof v === 'number' && v >= min && v <= max && Math.abs(v / step - Math.round(v / step)) < 1e-6 ? v : bad(k);
   for (const [k, min, max, step] of EDITABLE) out[k] = num(o?.[k], min, max, step, k);
   for (const [k, min, max] of LISTS) {
     if (!Array.isArray(o[k]) || !o[k].length || o[k].length > 12) bad(k);
-    out[k] = o[k].map((t, i) => Array.isArray(t) ? [num(t[0], min, max, 1, k + '.' + i), num(t[1], 1000, 1e8, 1000, k + '.' + i)] : bad(k + '.' + i));
-    out[k].forEach((t, i) => { if (out[k].findIndex(x => x[0] === t[0]) !== i) bad(k + '.' + i); });
-    out[k].sort((a, b) => b[0] - a[0]); if (out[k].at(-1)[0] !== min) bad(k + '.0');
+    const size = k === 'friends' ? [2, 4] : [2];
+    out[k] = o[k].map((t, i) => Array.isArray(t) && size.includes(t.length) ? t.map((x, j) => j ? num(x, 1000, 1e8, 1000, `${k}.${i}.${j}`) : num(x, min, max, 1, `${k}.${i}.0`)) : bad(`${k}.${i}.0`));
+    out[k].forEach((t, i) => { if (out[k].findIndex(x => x[0] === t[0]) !== i) bad(`${k}.${i}.0`); });
+    out[k].sort((a, b) => b[0] - a[0]); if (out[k].at(-1)[0] !== min) bad(k + '.0.0');
   }
-  return out;
+  return full(out);
 }
 // A booking made before a price change keeps the prices it was made with (rates).
 export const ratesOf = r => r?.rates || PRICE;
@@ -45,10 +48,10 @@ export function perPhotographer(photographers, models, R = PRICE) {
   return Math.ceil(each * k / n / 1000) * 1000;
 }
 // what each person pays on a friendly shooting
-export const perFriend = people => (PRICE.friends.find(t => people >= t[0]) || PRICE.friends.at(-1))[1];
+export const perFriend = (people, photographers = 1) => (PRICE.friends.find(t => people >= t[0]) || PRICE.friends.at(-1))[Math.min(3, Math.max(1, photographers))] + Math.max(0, photographers - 3) * PRICE.extraPhotographer;
 // a private request: lines = [what, how many, unit price]
 export function quote({ kind, people, photographers, models, dresses, extra = 0 }) {
-  const lines = kind === 'model' ? [['pro', photographers, perPhotographer(photographers, models)]] : [['people', people, perFriend(people)], ['extra', (photographers - 1) * people, PRICE.extraPhotographer]];
+  const lines = kind === 'model' ? [['pro', photographers, perPhotographer(photographers, models)]] : [['people', people, perFriend(people, photographers)]];
   lines.push(['hour', extra && (kind === 'model' ? photographers : people), PRICE.extraHour * extra], ['dress', dresses, PRICE.dress]);
   const used = lines.filter(l => l[1] > 0);
   return { lines: used, total: used.reduce((a, [, n, u]) => a + n * u, 0) };
