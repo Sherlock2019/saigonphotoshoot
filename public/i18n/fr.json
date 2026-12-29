@@ -107,6 +107,7 @@
   "lateH": "Cet événement est déjà confirmé. Une place de dernière minute coûte {f} de plus et se paie tout de suite.",
   "eclosed": "Les inscriptions à cet événement sont closes.",
   "phOnly": "Nombre de photographes possible : {l}.",
+  "plNew": "La liste des prix vient d’être mise à jour.",
   "enew": "La liste des prix vient de changer. Le nouveau total est affiché : renvoyez pour l’accepter.",
   "eprice": "Le prix vient de changer. Lisez le nouveau, puis répondez.",
   "joinH": "Vous payez 2 jours avant l’événement. D’ici là, le prix baisse quand d’autres photographes s’inscrivent : {l}. Si vous êtes moins de {n}, nous vous demandons : un nouveau prix, ou l’annulation gratuite.",

@@ -17,6 +17,8 @@ fs.mkdirSync(UP, { recursive: true });
 
 // Prices in VND. The browser shows them; the server alone decides them.
 import { extraEach, extraHours, extraPay, PRICE, FIRST, quote, seat, crewRole, crewFee, perPhotographer, setPrices, checkPrices, allNumbers, ratesOf, tierOf } from './public/price.mjs';
+// changes with every version of the pages: an open tab then knows that it is old
+const REL = [PUB, path.join(PUB, 'i18n')].flatMap(d => fs.readdirSync(d, { withFileTypes: true }).filter(f => f.isFile()).map(f => path.join(d, f.name))).sort().reduce((h, f) => h.update(path.basename(f)).update(fs.readFileSync(f)), crypto.createHash('sha256')).digest('hex').slice(0, 12);
 const VENUES = JSON.parse(fs.readFileSync(path.join(PUB, 'data/venues.json'), 'utf8'));
 const venueIds = new Set(VENUES.venues.map(v => v.id));
 const slotOf = new Map(slots(VENUES.venues).map(s => [s.slot, s]));
@@ -207,7 +209,7 @@ function setEye(list) { const old = store.eye || []; if (list) store.eye = list;
 
 const OCCASIONS = ['wedding', 'engagement', 'birthday', 'family', 'company', 'other'];
 const api = {
-  'GET /api/site': req => ({ me: meView(memberOf(req)), pushKey: PUSH_PUB, price: PRICE, events: store.events.map(pubEvent).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date)), photos: store.photos.map(pubPhoto).reverse(), swaps: store.swaps, eye: eyeList(), ui: store.ui || 'v1' }),
+  'GET /api/site': req => ({ rel: REL, me: meView(memberOf(req)), pushKey: PUSH_PUB, price: PRICE, events: store.events.map(pubEvent).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date)), photos: store.photos.map(pubPhoto).reverse(), swaps: store.swaps, eye: eyeList(), ui: store.ui || 'v1' }),
   'POST /api/requests': async (req, ip) => {
     if (limited('r' + ip, 8, 36e5)) throw new Bad('slow-down', 429);
     const b = await body(req); if (b.website) return { ok: true }; // hidden field only robots fill in
@@ -321,7 +323,7 @@ const admin = {
     fs.writeFileSync(path.join(UP, n + '.jpg'), buf); store.swaps[slot] = { src: `/uploads/${n}.jpg`, w, h, by: text(q.get('by'), 120) }; save(); dropFile(old); return { ok: true, photo: store.swaps[slot] };
   },
   'POST /api/admin/site-photo/reset': async req => { const b = await body(req); if (!slotOf.has(b.slot)) throw new Bad('invalid:slot'); const old = store.swaps[b.slot]?.src; delete store.swaps[b.slot]; save(); dropFile(old); return { ok: true }; },
-  'GET /api/admin': () => { const all = [...store.signups, ...store.requests].filter(r => !r.key); if (all.length) { for (const r of all) r.key = newKey(); save(); } return ({ price: PRICE, first: FIRST, sales: sales(), payInfo: store.payInfo || '', mail: { user: store.mail?.user || '', to: store.mail?.to || '', on: !!store.mail?.pass, err: mailErr }, members: store.members.map(m => ({ ...meView(m), at: m.at, terms: m.terms?.at || '' })).reverse(), requests: store.requests.map(r => ({ ...r, payBy: payBy(r), models: chosen(r) })).reverse(), signups: store.signups.map(r => ({ ...r, payBy: payBy(r), joiners: toVote(r).map(s => s.name), ...(r.status === 'waiting' ? { of: voters(store.events.find(e => e.id === r.event), dateOf(r)).length } : {}) })).reverse(), events: store.events, swaps: store.swaps, eye: eyeList(), ui: store.ui || 'v1', photos: [...store.photos].reverse().map(pubPhoto) }); },
+  'GET /api/admin': () => { const all = [...store.signups, ...store.requests].filter(r => !r.key); if (all.length) { for (const r of all) r.key = newKey(); save(); } return ({ rel: REL, price: PRICE, first: FIRST, sales: sales(), payInfo: store.payInfo || '', mail: { user: store.mail?.user || '', to: store.mail?.to || '', on: !!store.mail?.pass, err: mailErr }, members: store.members.map(m => ({ ...meView(m), at: m.at, terms: m.terms?.at || '' })).reverse(), requests: store.requests.map(r => ({ ...r, payBy: payBy(r), models: chosen(r) })).reverse(), signups: store.signups.map(r => ({ ...r, payBy: payBy(r), joiners: toVote(r).map(s => s.name), ...(r.status === 'waiting' ? { of: voters(store.events.find(e => e.id === r.event), dateOf(r)).length } : {}) })).reverse(), events: store.events, swaps: store.swaps, eye: eyeList(), ui: store.ui || 'v1', photos: [...store.photos].reverse().map(pubPhoto) }); },
   'POST /api/admin/ui': async req => { const b = await body(req); if (!['v1', 'v2', 'v3'].includes(b.ui)) throw new Bad('invalid:ui'); store.ui = b.ui; save(); return { ok: true, ui: store.ui }; },
   // The organiser's price list; { reset: true } goes back to the first one. Everything already booked keeps its prices.
   'POST /api/admin/prices': async req => {
