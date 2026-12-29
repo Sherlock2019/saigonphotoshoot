@@ -3,12 +3,13 @@
 // never through our server. One element, made once: the header is rebuilt on every page, so the same player is put back
 // and the music does not stop.
 // Owner, 29 Dec 2026: the radio starts by itself. A browser that forbids sound before a gesture gets it at the first tap, click or key.
+// Every visit starts with Cherry Radio, Việt Nam, in all languages; a country or station picked by the visitor holds for that visit.
 // Paused by the visitor, it stays paused for this visit; one tab plays at a time; never inside a frame (previews of the admin).
 const API = ['https://all.api.radio-browser.info', 'https://de1.api.radio-browser.info', 'https://de2.api.radio-browser.info'];
 // official https MP3 streams, used only when the directory cannot be reached, so the radio always plays something
 const SECOURS = [['RMC', 'https://audio.bfmtv.com/rmcradio_128.mp3'], ['France Inter', 'https://icecast.radiofrance.fr/franceinter-midfi.mp3'], ['FIP', 'https://icecast.radiofrance.fr/fip-midfi.mp3'], ['franceinfo', 'https://icecast.radiofrance.fr/franceinfo-midfi.mp3']].map(([n, u]) => ({ n, u }));
+const PREMIERE = { n: 'Cherry Radio - NHẠC TRỮ TÌNH 24/7', u: 'https://a11.asurahosting.com:6750/radio.mp3' };
 const PAYS = [['VN', 'Việt Nam'], ['FR', 'France'], ['GB', 'United Kingdom'], ['US', 'United States'], ['AU', 'Australia'], ['JP', '日本'], ['KR', '대한민국'], ['CN', '中国'], ['TW', '臺灣'], ['TH', 'ประเทศไทย'], ['SG', 'Singapore'], ['DE', 'Deutschland'], ['IT', 'Italia'], ['ES', 'España']];
-const PAYS_LANGUE = { vi: 'VN', fr: 'FR', ja: 'JP', ko: 'KR', zh: 'CN' };
 const T = {
   play: { vi: 'Nghe radio', en: 'Play the radio', fr: 'Écouter la radio', ja: 'ラジオを聴く', ko: '라디오 듣기', zh: '收听电台' },
   pause: { vi: 'Tạm dừng radio', en: 'Pause the radio', fr: 'Mettre la radio en pause', ja: 'ラジオを一時停止', ko: '라디오 일시 정지', zh: '暂停电台' },
@@ -23,7 +24,7 @@ const T = {
   station: { vi: 'Đài', en: 'Station', fr: 'Station', ja: '放送局', ko: '방송국', zh: '电台' },
   volume: { vi: 'Âm lượng', en: 'Volume', fr: 'Volume', ja: '音量', ko: '음량', zh: '音量' },
 };
-const mem = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+const mem = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} } };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 let el = null, L = 'vi', etat = 'tap';
 
@@ -42,8 +43,7 @@ export function radio(lang) {
   el.innerHTML = `<button type="button" class="rd-play">▶</button><span class="rd-nom"><b class="rd-st">Radio</b><small class="rd-etat" role="status"></small></span><select class="rd-pays"></select><select class="rd-liste"><option value=""></option></select><input type="range" class="rd-vol" min="0" max="1" step="0.05" value="0.8"><audio preload="none"></audio>`;
   const q = s => el.querySelector(s), au = q('audio'), bt = q('.rd-play'), nom = q('.rd-st'), sel = q('.rd-liste'), pays = q('.rd-pays'), vol = q('.rd-vol');
   const montrer = k => { etat = k; q('.rd-etat').textContent = tr(k); };
-  // the country: the visitor's last choice, else the page language's country, else the browser's region, else Việt Nam
-  const region = (navigator.language || '').split('-')[1]?.toUpperCase(), p0 = mem.get('radio-pays') || PAYS_LANGUE[L] || (PAYS.some(p => p[0] === region) ? region : 'VN');
+  const p0 = mem.get('radio-pays') || 'VN';
   pays.innerHTML = PAYS.map(([c, n]) => `<option value="${c}"${c === p0 ? ' selected' : ''}>${esc(n)}</option>`).join('');
   let liste = [], courante = null;
   const jouable = s => /^https:\/\//.test(s.url_resolved || '') && !s.hls && (!s.codec || /mp3|aac/i.test(s.codec));
@@ -54,7 +54,9 @@ export function radio(lang) {
   const remplir = () => { sel.innerHTML = liste.length ? liste.map((s, i) => `<option value="${i}"${courante && s.u === courante.u ? ' selected' : ''}>${esc(s.n)}</option>`).join('') : `<option value="">${esc(tr('none'))}</option>`; };
   const choisir = s => { courante = s; nom.textContent = s.n; mem.set('radio-st', s.u); };
   const charger = async () => { sel.innerHTML = `<option value="">${esc(tr('loading'))}</option>`; let l;
-    try { l = await api(pays.value); } catch { l = SECOURS; }
+    const vn = pays.value === 'VN'; try { l = await api(pays.value); } catch { l = SECOURS; }
+    // Cherry Radio heads the Việt Nam list, even when the directory is down or no longer lists it; its address there wins if it moved
+    if (vn) l = [l.find(s => s.u === PREMIERE.u) || l.find(s => /^cherry radio - /i.test(s.n)) || PREMIERE, ...l];
     const vus = new Set(); liste = [...(courante && !au.paused ? [courante] : []), ...l].filter(s => !vus.has(s.u) && vus.add(s.u));
     if (!courante || au.paused) { const garde = mem.get('radio-st'); choisir(liste.find(s => s.u === garde) || liste[0] || SECOURS[0]); }
     remplir(); };
