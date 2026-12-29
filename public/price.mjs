@@ -23,37 +23,50 @@ export const PRICE = {
 export const FIRST = structuredClone(PRICE);
 // what the organiser can change: [name, lowest, highest, step]
 export const EDITABLE = [['person', 1000, 1e8, 1000], ['extraPhotographer', 0, 1e8, 1000], ['dress', 0, 1e8, 1000], ['extraHour', 0, 1e8, 1000], ['extraModel', 0, 1e8, 1000], ['late', 0, 1e8, 1000], ['modelFee', 0, 1e8, 1000], ['photographerFee', 0, 1e8, 1000], ['hours', 1, 12, 1], ['extraShare', 0, 1, .01]];
-export const LISTS = [['friends', FIRST.friendsMin, 60, FIRST.friendsMin], ['tiers', 1, 20, FIRST.proMin]]; // name, lowest and highest number of a line, the line that must stay
+export const LISTS = [['friends', FIRST.friendsMin, 60], ['tiers', 1, 20]]; // name, lowest and highest number of a line; a group without a line cannot be booked
 // a line [number, price] without its prices for 2 and 3 photographers (or models) gets them from the extra amount
-const full = p => { for (const [k, x] of [['friends', p.extraPhotographer], ['tiers', p.extraModel]]) p[k] = p[k].map(([n, one, two = one + x, three = two + x]) => [n, one, two, three]); return p; };
-const cell = (row, n, x) => (row[Math.min(3, n)] ?? row[1] + x * (Math.min(3, n) - 1)) + Math.max(0, n - 3) * x;
+const full = p => { for (const [k, x] of [['friends', p.extraPhotographer], ['tiers', p.extraModel]]) p[k] = p[k].map(([n, one, two = one && one + x, three = two && two + x]) => [n, one, two, three]); return p; };
+// one price of a line; 0 = "Contact me": the customer asks and the organiser sends a price
+const cell = (row, n, x) => { const m = Math.min(3, n), one = row[m] ?? (row[1] && row[1] + x * (m - 1)); return one && one + (n - m) * x; };
 export const setPrices = saved => full(Object.assign(PRICE, structuredClone(FIRST), { v: 0 }, structuredClone(saved || {})));
 // the saved form of a price list, or an Error naming the wrong field
 export function checkPrices(o) {
   const out = {}, bad = k => { throw new Error(k); }, num = (v, min, max, step, k) => typeof v === 'number' && v >= min && v <= max && Math.abs(v / step - Math.round(v / step)) < 1e-6 ? v : bad(k);
   for (const [k, min, max, step] of EDITABLE) out[k] = num(o?.[k], min, max, step, k);
-  for (const [k, min, max, must] of LISTS) {
+  for (const [k, min, max] of LISTS) {
     if (!Array.isArray(o[k]) || !o[k].length || o[k].length > 12) bad(k);
-    out[k] = o[k].map((t, i) => Array.isArray(t) && [2, 4].includes(t.length) ? t.map((x, j) => j ? num(x, 1000, 1e8, 1000, `${k}.${i}.${j}`) : num(x, min, max, 1, `${k}.${i}.0`)) : bad(`${k}.${i}.0`));
+    out[k] = o[k].map((t, i) => Array.isArray(t) && [2, 4].includes(t.length) ? t.map((x, j) => j ? num(x, 0, 1e8, 1000, `${k}.${i}.${j}`) : num(x, min, max, 1, `${k}.${i}.0`)) : bad(`${k}.${i}.0`));
     out[k].forEach((t, i) => { if (out[k].findIndex(x => x[0] === t[0]) !== i) bad(`${k}.${i}.0`); });
-    out[k].sort((a, b) => b[0] - a[0]); if (!out[k].some(t => t[0] === must)) bad(k + '.0.0');
+    out[k].sort((a, b) => b[0] - a[0]);
   }
+  if (!out.tiers.some(t => t[1])) bad('events'); // a public event always shows a price
   return full(out);
 }
+// the same lists with a number in every box: what a version of the site without "Contact me" may read
+export const allNumbers = p => {
+  const have = (l, n) => l.some(t => t[0] === n) ? l : [...l, [n, 0, 0, 0]].sort((a, b) => b[0] - a[0]); // it also expects these two lines
+  return { ...p, tiers: have(p.tiers, FIRST.proMin).map(t => t.map((x, j) => x || perPhotographer(t[0], j, p))), friends: have(p.friends, FIRST.friendsMin).map(t => t.map((x, j) => x || Math.max(...p.friends.map(r => r[j])) || FIRST.friends.at(-1)[j])) };
+};
 // A booking made before a price change keeps the prices it was made with (rates).
 export const ratesOf = r => r?.rates || PRICE;
 // the line of a model shoot; below proMin only a special combo for exactly that number
-export const tierOf = (n, R = PRICE) => R.tiers.find(t => n < PRICE.proMin ? t[0] === n : n >= t[0]);
-// what one photographer pays on a pro shoot. One or two without a combo share what three would pay (public events).
+export const tierOf = (n, R = PRICE) => R.tiers.find(t => n < PRICE.proMin ? t[0] === n : t[0] >= PRICE.proMin && n >= t[0]);
+// what one photographer pays on a private model shoot; 0 = contact me
+export const proPrice = (photographers, models, R = PRICE) => { const t = tierOf(photographers, R); return t ? cell(t, Math.max(1, models), R.extraModel) : 0; };
+// The same on a public event, which always has a price: lines with "contact me" do not count, the closest one with a price does.
+// One or two photographers without a line of their own share what the next group would pay.
 export function perPhotographer(photographers, models, R = PRICE) {
-  const n = Math.max(1, photographers), k = tierOf(n, R) ? n : PRICE.proMin, each = cell(tierOf(k, R), Math.max(1, models), R.extraModel);
-  return Math.ceil(each * k / n / 1000) * 1000;
+  const n = Math.max(1, photographers), m = Math.max(1, models), at = t => cell(t, m, R.extraModel), own = proPrice(n, m, R); if (own) return own;
+  const priced = R.tiers.filter(at); if (!priced.length) return m > 1 ? perPhotographer(n, m - 1, R) + R.extraModel : 0;
+  const usual = priced.filter(t => t[0] >= PRICE.proMin), t = usual.find(t => n >= t[0]) || usual.at(-1) || priced[0];
+  return t[0] > n ? Math.ceil(at(t) * t[0] / n / 1000) * 1000 : at(t);
 }
-// what each person pays on a friendly shooting
+// what each person pays on a friendly shooting; 0 = contact me
 export const perFriend = (people, photographers = 1) => cell(PRICE.friends.find(t => people >= t[0]) || PRICE.friends.at(-1), Math.max(1, photographers), PRICE.extraPhotographer);
-// a private request: lines = [what, how many, unit price]
+// a private request: lines = [what, how many, unit price]; ask = no price in the list, the organiser sends one
 export function quote({ kind, people, photographers, models, dresses, extra = 0 }) {
-  const lines = kind === 'model' ? [['pro', photographers, perPhotographer(photographers, models)]] : [['people', people, perFriend(people, photographers)]];
+  const lines = kind === 'model' ? [['pro', photographers, proPrice(photographers, models)]] : [['crowd', people, perFriend(people, photographers)]];
+  if (!lines[0][2]) return { lines: [], total: 0, ask: true };
   lines.push(['hour', extra && (kind === 'model' ? photographers : people), PRICE.extraHour * extra], ['dress', dresses, PRICE.dress]);
   const used = lines.filter(l => l[1] > 0);
   return { lines: used, total: used.reduce((a, [, n, u]) => a + n * u, 0) };
