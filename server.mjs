@@ -16,7 +16,7 @@ const HOST = process.env.HOST || '127.0.0.1';
 fs.mkdirSync(UP, { recursive: true });
 
 // Prices in VND. The browser shows them; the server alone decides them.
-import { extraEach, extraHours, extraPay, PRICE, FIRST, quote, seat, crewRole, crewFee, perPhotographer, setPrices, checkPrices, ratesOf } from './public/price.mjs';
+import { extraEach, extraHours, extraPay, PRICE, FIRST, quote, seat, crewRole, crewFee, perPhotographer, setPrices, checkPrices, ratesOf, tierOf } from './public/price.mjs';
 const VENUES = JSON.parse(fs.readFileSync(path.join(PUB, 'data/venues.json'), 'utf8'));
 const venueIds = new Set(VENUES.venues.map(v => v.id));
 const slotOf = new Map(slots(VENUES.venues).map(s => [s.slot, s]));
@@ -212,8 +212,8 @@ const api = {
     samePrices(b);
     const model = b.kind === 'model', special = b.kind === 'special', people = int(b.people, model || special ? 1 : PRICE.friendsMin, special ? 1000 : 60, 'people'), dresses = int(b.dresses || 0, 0, model ? 60 : people, 'dresses'); // on a model shoot the dresses are for the models
     if (special && !OCCASIONS.includes(b.occasion)) throw new Bad('invalid:occasion'); if (special && b.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)) throw new Bad('invalid:time');
-    const r = { id: id(), at: new Date().toISOString(), status: 'new', ...(model ? { kind: 'model' } : special ? { kind: 'special', occasion: b.occasion, time: b.time || '' } : {}), people, dresses, extra: int(b.extra || 0, 0, special ? 12 : PRICE.extraMax, 'extra'), hours: PRICE.hours + +(b.extra || 0), photographers: special ? 0 : int(b.photographers, model ? PRICE.proMin : 1, 20, 'photographers'), ...(model ? { nModels: Math.max(int(b.nModels || 1, 1, 20, 'nModels'), Array.isArray(b.models) ? b.models.length : 0) } : {}), date: day(b.date, 'date'), venue: venue(b.venue), theme: text(b.theme, 40), other: text(b.other, 200), name: text(b.name, 80, 'name', true), contact: text(b.contact, 120, 'contact', true), note: text(b.note, 1000, 'note', special && b.occasion === 'other'), lang: b.lang === 'vi' ? 'vi' : 'en', key: newKey(), price: 0 };
-    if (model) { r.people = r.photographers; if (r.photographers > PRICE.perModel * r.nModels) { if (b.moreOk !== true) throw new Bad('crowd'); r.moreOk = true; } } r.price = special ? 0 : quote({ kind: r.kind, people: r.people, photographers: r.photographers, models: r.nModels, dresses, extra: r.extra }).total; // a special event gets its price from the organiser
+    const r = { id: id(), at: new Date().toISOString(), status: 'new', ...(model ? { kind: 'model' } : special ? { kind: 'special', occasion: b.occasion, time: b.time || '' } : {}), people, dresses, extra: int(b.extra || 0, 0, special ? 12 : PRICE.extraMax, 'extra'), hours: PRICE.hours + +(b.extra || 0), photographers: special ? 0 : int(b.photographers, 1, 20, 'photographers'), ...(model ? { nModels: Math.max(int(b.nModels || 1, 1, 20, 'nModels'), Array.isArray(b.models) ? b.models.length : 0) } : {}), date: day(b.date, 'date'), venue: venue(b.venue), theme: text(b.theme, 40), other: text(b.other, 200), name: text(b.name, 80, 'name', true), contact: text(b.contact, 120, 'contact', true), note: text(b.note, 1000, 'note', special && b.occasion === 'other'), lang: b.lang === 'vi' ? 'vi' : 'en', key: newKey(), price: 0 };
+    if (model) { if (!tierOf(r.photographers)) throw new Bad('invalid:photographers'); r.people = r.photographers; if (r.photographers > PRICE.perModel * r.nModels) { if (b.moreOk !== true) throw new Bad('crowd'); r.moreOk = true; } } r.price = special ? 0 : quote({ kind: r.kind, people: r.people, photographers: r.photographers, models: r.nModels, dresses, extra: r.extra }).total; // a special event gets its price from the organiser
     const m = memberOf(req); if (m) r.member = m.id;
     if (special) delete b.models;
     if (b.models !== undefined && (!Array.isArray(b.models) || b.models.length > 20)) throw new Bad('invalid:models');
